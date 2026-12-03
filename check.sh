@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Checks for the Linksys E8450 / Belkin RT3200 (mediatek/mt7622) OpenWrt + Linux 7.3 (experimental) build.
+#   DEVICE=linksys_e8450-ubi check.sh pre <openwrt-dir>   after patches + feeds + make defconfig, before the long build
+#   DEVICE=linksys_e8450-ubi check.sh src <openwrt-dir>   after "make target/linux/prepare": the prepared kernel source
+#   DEVICE=linksys_e8450-ubi check.sh cfg <openwrt-dir>   after the kernel configure step: the final kernel .config
+#   DEVICE=linksys_e8450-ubi check.sh post <openwrt-dir>  after the build (image, manifest, rootfs)
+# Exit code 0 only if every hard check passed. "warn" lines (rootfs file probes) never fail the run.
+set -u
+STAGE="${1:?usage: check.sh pre|src|cfg|post <openwrt-dir>}"
+DIR="${2:?usage: check.sh pre|src|cfg|post <openwrt-dir>}"
+DEVICE="${DEVICE:-linksys_e8450-ubi}"
+cd "$DIR" || { echo "no such dir: $DIR"; exit 2; }
+
+KSERIES=7.3
+KVER=7.3.7   # must match target/linux/generic/kernel-7.3 from patches/
+
+# Packages requested by the user (all must end up in .config and in the image manifest).
+REQUESTED="luci block-mount e2fsprogs kmod-fs-ext4 kmod-usb-storage-uas kmod-usb2 kmod-usb3 usbutils luci-app-ksmbd vsftpd luci-app-adblock luci-app-unbound unbound-anchor unbound-checkconf unbound-control chrony luci-app-qosmate luci-app-temp-status"
+# Dependencies that must be pulled in automatically by the packages above.
+DEPS="jq coreutils-sleep odhcpd ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci unbound-daemon adblock ksmbd-server kmod-fs-ksmbd qosmate lua luci-lib-jsonc ip-full tc-full kmod-sched-cake kmod-ifb kmod-sched-ctinfo kmod-netem kmod-veth kmod-sched-red kmod-sched libunbound"
+# Hardware/boot kernel options the E8450 needs (from target/linux/mediatek/mt7622/config-6.18); all must stay =y in the final 7.3 kernel .config.
+KCRIT="ARCH_MEDIATEK COMMON_CLK_MT7622 PINCTRL_MT7622 SERIAL_8250_MT6577 MTK_SCPSYS_PM_DOMAINS MTK_PMIC_WRAP REGULATOR_MT6380 MTK_THERMAL ARM_MEDIATEK_CPUFREQ
+ NET_MEDIATEK_SOC NET_MEDIATEK_SOC_WED NET_DSA_MT7530 NET_DSA_MT7530_MDIO MEDIATEK_GE_PHY PCIE_MEDIATEK PHY_MTK_TPHY SPI_MT65XX SPI_MTK_SNFI MTD_SPI_NAND
+ MTD_NAND_ECC_MEDIATEK MTD_NAND_MTK_BMT MTD_UBI MTD_UBI_BLOCK MTD_UBI_NVMEM MTD_SPLIT_FIT_FW UIMAGE_FIT_BLK NVMEM_MTK_EFUSE MEDIATEK_WATCHDOG MTK_HSDMA"
+
+fail=0
+ok()   { echo "  ok    $*"; }
+bad()  { echo "  FAIL  $*"; fail=1; }
+warn() { echo "  warn  $*"; }
+skip() { echo "  skip  $*"; }
+chk()  { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+soft() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else warn "$d"; fi; }
+has_glob() { compgen -G "$1" >/dev/null; }
+
+kdir() { ls -d build_dir/target-*/linux-mediatek_mt7622/linux-$KSERIES.* 2>/dev/null | head -1; }
+
+# Checks against the PREPARED kernel source (after "make target/linux/prepare", or after a full build).
+kernel_src_checks() {
+  local ksrc
+  ksrc=$(kdir)
+  if [ -z "$ksrc" ]; then bad "prepared kernel source not found (run target/linux/prepare first)"; return; fi
+  echo "[src] prepared kernel source ($ksrc)"
+  chk "kernel source is $KVER" bash -c '[ "$(sed -n "s/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p" "$1/Makefile" | head -3 | paste -sd.)" = "$2" ]' _ "$ksrc" "$KVER"
+  chk "mt7622 SoC device tree include" test -f "$ksrc/arch/arm64/boot/dts/mediatek/mt7622.dtsi"
+  chk "mt6380 PMIC device tree include" test -f "$ksrc/arch/arm64/boot/dts/mediatek/mt6380.dtsi"
+  chk "uImage.FIT block driver (fitblk, UBI boot: root=/dev/fit0)" test -f "$ksrc/drivers/block/fitblk.c"
+  chk "mtk bad block management (mtk_bmt)" test -f "$ksrc/drivers/mtd/nand/mtk_bmt.c"
+  chk "mtk_eth_soc driver" test -f "$ksrc/drivers/net/ethernet/mediatek/mtk_eth_soc.c"
+  chk "mtk_wed driver (WED)" test -f "$ksrc/drivers/net/ethernet/mediatek/mtk_wed.c"
+  chk "mt7530/mt7531 DSA driver" test -f "$ksrc/drivers/net/dsa/mt7530.c"
+  chk "spi-mtk-snfi driver (SPI NAND)" test -f "$ksrc/drivers/spi/spi-mtk-snfi.c"
+  chk "mediatek PCIe (gen2) driver" test -f "$ksrc/drivers/pci/controller/pcie-mediatek.c"
+  chk "RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)" bash -c '! grep -qE "^[[:space:]]*opp-300000000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi" && grep -qE "^[[:space:]]*opp-437500000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi"' _ "$ksrc"
+  chk "L2 bridge offload is NOT in this kernel (router build, flow offload stays as in 7.3.7)" bash -c '! grep -q dev_fill_bridge_path "$1/net/core/dev.c"' _ "$ksrc"
+  chk "AN8855 DSA driver left out" bash -c '! test -e "$1/drivers/net/dsa/an8855.c"' _ "$ksrc"
+}
+
+# Checks against the FINAL kernel .config (after the kernel configure step).
+kernel_cfg_checks() {
+  local ksrc cfg s
+  ksrc=$(kdir)
+  cfg="$ksrc/.config"
+  if [ -z "$ksrc" ] || [ ! -f "$cfg" ]; then bad "kernel .config not found (run the kernel configure step first)"; return; fi
+  echo "[cfg] final kernel .config ($cfg)"
+  chk "kernel .config is for $KSERIES" grep -q "^# Linux/arm64 $KVER Kernel Configuration" "$cfg"
+  for s in $KCRIT; do chk "CONFIG_$s=y" grep -q "^CONFIG_$s=y" "$cfg"; done
+  chk "CONFIG_MTK_NET_PHYLIB or built-in Mediatek PHY support present" bash -c 'grep -qE "^CONFIG_(MTK_NET_PHYLIB|MEDIATEK_GE_PHY)=(y|m)" "$1"' _ "$cfg"
+  chk "no leftover symbol of the left-out Airoha drivers" bash -c '! grep -qE "^CONFIG_(NET_DSA_AN8855|AIROHA_EN8801SC_PHY|AIR_AN8855_PHY|MFD_AIROHA_AN8855)=" "$1"' _ "$cfg"
+}
+
+case "$STAGE" in
+pre)
+  echo "[pre] patch set is present in the source tree"
+  chk "mediatek has the 7.3 testing kernel" grep -q 'KERNEL_TESTING_PATCHVER:=7.3' target/linux/mediatek/Makefile
+  chk "kernel-7.3 is $KVER" grep -q "LINUX_VERSION-7.3 = .7" target/linux/generic/kernel-7.3
+  chk "mt7622 has a 7.3 kernel config" test -f target/linux/mediatek/mt7622/config-7.3
+  chk "mt7622 7.3 config has no Airoha driver lines left over" bash -c '! grep -qE "AN8855|EN8801SC" target/linux/mediatek/mt7622/config-7.3'
+  chk "mediatek has patches-7.3 and files-7.3" bash -c 'test -d target/linux/mediatek/patches-7.3 && test -d target/linux/mediatek/files-7.3'
+  chk "generic has backport/pending/hack for 7.3" bash -c 'test -d target/linux/generic/backport-7.3 && test -d target/linux/generic/pending-7.3 && test -d target/linux/generic/hack-7.3'
+  chk "fitblk kernel patch (pending-7.3/510)" has_glob 'target/linux/generic/pending-7.3/510-block-add-uImage.FIT-subimage-block-driver*'
+  chk "mtk-bmt kernel patch (hack-7.3/430)" has_glob 'target/linux/generic/hack-7.3/430-mtk-bmt-support*'
+  chk "mac80211 7.3 build fix (wireless_nlevent_flush net namespace)" test -f package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
+  chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
+  chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
+  echo "[pre] E8450 profile"
+  chk "device profile $DEVICE exists" grep -q "^TARGET_DEVICES += $DEVICE\$" target/linux/mediatek/image/mt7622.mk
+  chk "device tree linksys e8450 ubi" test -f target/linux/mediatek/dts/mt7622-linksys-e8450-ubi.dts
+  chk "device tree linksys e8450 (stock layout)" test -f target/linux/mediatek/dts/mt7622-linksys-e8450.dts
+  echo "[pre] feeds and extra packages"
+  chk "feed luci installed" test -e package/feeds/luci/luci
+  for p in chrony vsftpd usbutils adblock unbound ksmbd-tools luci-app-ksmbd luci-app-adblock luci-app-unbound; do
+    chk "feed package $p" has_glob "package/feeds/*/$p"
+  done
+  chk "base package e2fsprogs" has_glob "package/*/e2fsprogs"
+  chk "unbound package ships the ucode odhcpd integration (odhcpd.uc)" test -f feeds/packages/net/unbound/files/odhcpd.uc
+  chk "extra package qosmate (pinned) in package/" test -f package/qosmate/Makefile
+  chk "extra package luci-app-qosmate (pinned) in package/" test -f package/luci-app-qosmate/Makefile
+  chk "qosmate backend stamped VERSION=\"1.9.0\" / release" bash -c 'grep -q "^VERSION=\"1.9.0\"$" package/qosmate/etc/init.d/qosmate && grep -q "^UPD_CHANNEL=\"release\"$" package/qosmate/etc/init.d/qosmate'
+  chk "qosmate frontend stamped UI_VERSION 1.9.0 / release" bash -c "grep -q \"^const UI_VERSION = '1.9.0';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js && grep -q \"^const UI_UPD_CHANNEL = 'release';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js"
+  chk "extra package luci-app-temp-status (pinned) in package/" test -f package/luci-app-temp-status/Makefile
+  if [ -f .config ]; then
+    echo "[pre] .config after defconfig"
+    chk "testing kernel selected in .config" grep -q "^CONFIG_TESTING_KERNEL=y" .config
+    chk "device $DEVICE selected" grep -q "^CONFIG_TARGET_mediatek_mt7622_DEVICE_${DEVICE}=y" .config
+    for p in $REQUESTED; do chk "requested package $p selected" grep -q "^CONFIG_PACKAGE_${p}=y" .config; done
+    for p in $DEPS; do chk "dependency $p pulled in" grep -q "^CONFIG_PACKAGE_${p}=y" .config; done
+    chk "dnsmasq is NOT selected (any variant)" bash -c '! grep -qE "^CONFIG_PACKAGE_dnsmasq[a-z-]*=y" .config'
+    chk "odhcpd-ipv6only is NOT selected (full odhcpd instead)" bash -c '! grep -q "^CONFIG_PACKAGE_odhcpd-ipv6only=y" .config'
+    chk "ip-tiny not selected alongside ip-full" bash -c '! grep -q "^CONFIG_PACKAGE_ip-tiny=y" .config'
+    chk "tc-tiny not selected alongside tc-full" bash -c '! grep -q "^CONFIG_PACKAGE_tc-tiny=y" .config'
+    echo "  info  selected packages: $(grep -c '^CONFIG_PACKAGE_.*=y' .config) (incl. defaults); kmod/lib counts are not checked"
+  else
+    bad ".config missing (run make defconfig first)"
+  fi
+  ;;
+src)
+  kernel_src_checks
+  ;;
+cfg)
+  kernel_cfg_checks
+  ;;
+post)
+  echo "[post] build output"
+  t=bin/targets/mediatek/mt7622
+  img=$(ls $t/*"${DEVICE}"*sysupgrade* 2>/dev/null | head -1)
+  if [ -n "$img" ]; then
+    ok "sysupgrade image: $img"
+    chk "image is larger than 4 MB" test "$(stat -c %s "$img")" -gt 4000000
+    (cd "$t" && sha256sum "$(basename "$img")" > SHA256SUMS.e8450 && echo "  info  $(cat SHA256SUMS.e8450)")
+  else
+    bad "no *${DEVICE}*sysupgrade* in $t"
+  fi
+  man=$(ls $t/*"${DEVICE}"*.manifest 2>/dev/null | head -1)
+  if [ -n "$man" ]; then
+    echo "[post] package manifest ($man)"
+    for p in $REQUESTED $DEPS; do chk "manifest has $p" grep -q "^${p} - " "$man"; done
+    for p in fitblk kmod-mt7915e kmod-mt7915-firmware kmod-mt7622-firmware kmod-usb3 uboot-envtools; do chk "manifest has $p" grep -q "^${p} - " "$man"; done
+    chk "manifest has NO dnsmasq" bash -c '! grep -qE "^dnsmasq[a-z-]* - " "'"$man"'"'
+    chk "manifest has NO odhcpd-ipv6only" bash -c '! grep -q "^odhcpd-ipv6only - " "'"$man"'"'
+    chk "kernel in manifest is 7.3" grep -q '^kernel - 7\.3' "$man"
+    echo "  info  $(grep '^kernel - ' "$man")"
+    echo "  info  $(grep -c ' - ' "$man") packages in image"
+  else
+    bad "no manifest file found"
+  fi
+  kernel_src_checks
+  kernel_cfg_checks
+  root=$(ls -d build_dir/target-*/root-mediatek 2>/dev/null | head -1)
+  if [ -n "$root" ]; then
+    echo "[post] rootfs contents ($root) - warnings only"
+    soft "kernel modules are $KVER"  has_glob "$root/lib/modules/$KVER"
+    soft "unbound odhcpd.uc"         test -x "$root/usr/lib/unbound/odhcpd.uc"
+    soft "odhcpd daemon"             test -x "$root/usr/sbin/odhcpd"
+    soft "NO dnsmasq binary"         bash -c '! test -e "'"$root"'/usr/sbin/dnsmasq"'
+    soft "qosmate init stamped 1.9.0" bash -c 'grep -q "^VERSION=\"1.9.0\"$" "'"$root"'/etc/init.d/qosmate"'
+    soft "qosmate frontend stamped 1.9.0" grep -qF "const UI_VERSION = '1.9.0';" "$root/www/luci-static/resources/view/settings.js"
+    soft "qosmate script"            test -f "$root/etc/qosmate.sh"
+    soft "qosmate init script"       test -f "$root/etc/init.d/qosmate"
+    soft "qosmate default config"    test -f "$root/etc/config/qosmate"
+    soft "unbound daemon"            test -x "$root/usr/sbin/unbound"
+    soft "unbound-control"           test -x "$root/usr/sbin/unbound-control"
+    soft "unbound-checkconf"         test -x "$root/usr/sbin/unbound-checkconf"
+    soft "unbound-anchor"            test -x "$root/usr/sbin/unbound-anchor"
+    soft "chronyd"                   test -x "$root/usr/sbin/chronyd"
+    soft "vsftpd"                    test -x "$root/usr/sbin/vsftpd"
+    soft "ksmbd.mountd"              test -x "$root/usr/sbin/ksmbd.mountd"
+    soft "lsusb"                     test -x "$root/usr/bin/lsusb"
+    soft "e2fsck"                    test -x "$root/usr/sbin/e2fsck"
+    soft "block (block-mount)"       test -x "$root/sbin/block"
+    soft "fitblk (UBI FIT boot)"     test -x "$root/usr/sbin/fitblk"
+    soft "temp-status rpcd script"   test -f "$root/usr/share/rpcd/ucode/luci.temp-status"
+    soft "ext4 module"               has_glob "$root/lib/modules/*/ext4.ko"
+    soft "usb-storage-uas module"    has_glob "$root/lib/modules/*/uas.ko"
+    soft "mt7915e module"            has_glob "$root/lib/modules/*/mt7915e.ko"
+    soft "sch_cake module"           has_glob "$root/lib/modules/*/sch_cake.ko"
+  else
+    warn "rootfs dir not found (not fatal; manifest checks above still apply)"
+  fi
+  ;;
+*)
+  echo "usage: check.sh pre|src|cfg|post <openwrt-dir>"; exit 2 ;;
+esac
+
+echo
+if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASSED ($STAGE)"; else echo "CHECKS FAILED ($STAGE) - do not flash"; fi
+exit "$fail"

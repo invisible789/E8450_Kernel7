@@ -1,0 +1,431 @@
+name: Build Linksys E8450 (OpenWrt + Linux 7.3)
+
+# EXPERIMENTAL Linksys E8450 / Belkin RT3200 (mediatek/mt7622) sysupgrade image on Linux 7.3.7, built like the HP Z240 and GL-MT6000 7.3
+# images (invisible789/Z240_Kernel7, invisible789/Mt6000_Kernel7): a pinned OpenWrt commit plus vendored patches, 7.3 as the testing
+# kernel (CONFIG_TESTING_KERNEL=y). OpenWrt has no MediaTek 7.3 support; it is applied from patches/ (see README.md):
+#   01  Linux 7.3 testing kernel for OpenWrt (the vendored patch used for the HP Z240 build)
+#   02  the MediaTek 7.3 port from the MT6000 build (patches-7.3, files-7.3, mac80211 nlevent fix) plus mt7622/config-7.3,
+#       WITHOUT the L2 bridge offload patches (this is a router, it keeps stock 7.3.7 flow offload)
+# Packages: packages.diffconfig of E8450_Custom_Build v4 (e8450.diffconfig). Sources are pinned in pins.env, so a dry run and a full
+# build test exactly the same tree. Run from the Actions tab. No secrets are used.
+#
+# dry_run = true : fetch sources, apply the patches, feeds, make defconfig, pre-checks, host tools, download ALL sources (hash-checked),
+#                  kernel "prepare" (every patch really applied), kernel source checks, kernel configure with a report of symbols that
+#                  are new in 7.3 or dropped from OpenWrt's config, kernel config checks for the E8450 hardware options, then a REAL
+#                  kernel compile smoke test (Debian aarch64 cross compiler: Image, all mediatek dtbs, modules) and a compile of both
+#                  E8450 device trees. No toolchain build, no image.
+# dry_run = false: full build (host tools + toolchain, kernel configure, kernel compile first, then everything else), post-build
+#                  checks, uploads the image.
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Flash layout: linksys_e8450-ubi is the current UBI layout (check: cat /tmp/sysinfo/board_name = linksys,e8450-ubi)"
+        default: linksys_e8450-ubi
+        type: choice
+        options: [linksys_e8450-ubi, linksys_e8450]
+      dry_run:
+        description: "Stop after config, pre-checks, source download, patch validation and the kernel compile smoke test"
+        default: true
+        type: boolean
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: write   # only used to publish run logs to the ci-logs-dry / ci-logs-build branch
+    env:
+      DEVICE: ${{ inputs.device }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Checkout this repo (pins, diffconfig, patches, scripts)
+        uses: actions/checkout@v4
+        with:
+          path: bundle
+
+      - name: Load pins
+        run: |
+          cat bundle/pins.env
+          grep -E '^[A-Z_]+=([0-9a-f]{40}|[0-9][0-9.]*|release)$' bundle/pins.env >> "$GITHUB_ENV"
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib \
+            g++-multilib gettext git libncurses-dev libssl-dev python3-setuptools rsync \
+            swig unzip zlib1g-dev file wget
+          # aarch64 cross compiler: only the dry run's kernel compile smoke test uses it (the full build has its own toolchain)
+          if [ "${DRY_RUN}" = "true" ]; then
+            sudo apt-get install -y gcc-aarch64-linux-gnu
+            aarch64-linux-gnu-gcc --version | head -n 1
+          fi
+
+      - name: Fetch OpenWrt at the pinned commit and apply patches/
+        run: |
+          set -e
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+          git clone -q https://github.com/openwrt/openwrt openwrt
+          cd openwrt
+          git checkout -q "$OPENWRT_SHA"
+          {
+            echo "run ${{ github.run_id }} device=${DEVICE} dry_run=${DRY_RUN}"
+            git log -1 --format='openwrt: %H %ad %s' --date=short
+          } | tee -a ../sources.txt
+          for p in ../bundle/patches/*; do echo "patch: $(basename "$p") sha256 $(sha256sum "$p" | cut -d' ' -f1)" | tee -a ../sources.txt; done
+          git apply --index --whitespace=nowarn ../bundle/patches/01-*.patch
+          git commit -q -m "Linux 7.3 testing kernel for OpenWrt (vendored patch)"
+          git apply --index --whitespace=nowarn ../bundle/patches/02-*.patch
+          git commit -q -m "mediatek: mt7622: Linux 7.3.7 port (vendored patch)"
+          git log -1 --format='source commit: %H %s' | tee -a ../sources.txt
+          cat target/linux/generic/kernel-7.3 | tee -a ../sources.txt
+
+      - name: Feeds (packages + luci, pinned)
+        working-directory: openwrt
+        run: |
+          {
+            echo "src-git packages https://github.com/openwrt/packages.git^${PACKAGES_SHA}"
+            echo "src-git luci https://github.com/openwrt/luci.git^${LUCI_SHA}"
+          } > feeds.conf
+          cat feeds.conf
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          for d in feeds/*/; do
+            n=$(basename "$d")
+            if [ -d "$d/.git" ]; then
+              echo "feed $n: $(git -C "$d" log -1 --format='%H %ad' --date=short)" | tee -a ../sources.txt
+            fi
+          done
+
+      - name: Extra packages qosmate, luci-app-qosmate and luci-app-temp-status (not in any feed; pinned commits)
+        working-directory: openwrt
+        run: |
+          clone_pin() { # repo-url dir sha
+            rm -rf "package/$2"
+            git clone -q "$1" "package/$2"
+            git -C "package/$2" checkout -q "$3"
+            git -C "package/$2" log -1 --format="$2: %H %ad %s" --date=short | tee -a ../sources.txt
+            rm -rf "package/$2/.git"
+          }
+          clone_pin https://github.com/hudra0/qosmate qosmate "$QOSMATE_SHA"
+          clone_pin https://github.com/hudra0/luci-app-qosmate luci-app-qosmate "$LUCI_QOSMATE_SHA"
+          clone_pin https://github.com/gSpotx2f/luci-app-temp-status luci-app-temp-status "$TEMP_STATUS_SHA"
+
+      - name: Stamp qosmate version strings (the edit the qosmate updater applies at install time)
+        working-directory: openwrt
+        run: |
+          set -e
+          f1=package/qosmate/etc/init.d/qosmate
+          f2=package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js
+          # each marker must exist exactly once, otherwise the sed below would silently do nothing or too much
+          [ "$(grep -c '^VERSION=' "$f1")" = 1 ] && [ "$(grep -c '^UPD_CHANNEL=' "$f1")" = 1 ]
+          [ "$(grep -c '^const UI_VERSION = ' "$f2")" = 1 ] && [ "$(grep -c '^const UI_UPD_CHANNEL = ' "$f2")" = 1 ]
+          sed -i "s|^VERSION=.*|VERSION=\"${QOSMATE_STAMP_VERSION}\"|; s|^UPD_CHANNEL=.*|UPD_CHANNEL=\"${QOSMATE_STAMP_CHANNEL}\"|" "$f1"
+          sed -i "s|^const UI_VERSION = .*|const UI_VERSION = '${QOSMATE_STAMP_VERSION}';|; s|^const UI_UPD_CHANNEL = .*|const UI_UPD_CHANNEL = '${QOSMATE_STAMP_CHANNEL}';|" "$f2"
+          grep -nE '^(VERSION|UPD_CHANNEL)=' "$f1" | sed 's|^|stamped backend: |' | tee -a ../sources.txt
+          grep -nE '^const UI_(VERSION|UPD_CHANNEL) = ' "$f2" | sed 's|^|stamped frontend: |' | tee -a ../sources.txt
+
+      - name: Config
+        working-directory: openwrt
+        run: |
+          {
+            echo "CONFIG_TARGET_mediatek=y"
+            echo "CONFIG_TARGET_mediatek_mt7622=y"
+            echo "CONFIG_TARGET_mediatek_mt7622_DEVICE_${DEVICE}=y"
+            cat ../bundle/e8450.diffconfig
+          } > .config
+          make defconfig
+          ./scripts/diffconfig.sh > ../resolved.diffconfig
+          grep '^CONFIG_PACKAGE_.*=y' .config | sort > ../selected-packages.txt
+          echo "selected packages: $(wc -l < ../selected-packages.txt)"
+          grep -E 'CONFIG_TESTING_KERNEL|CONFIG_LINUX_7_3|CONFIG_LINUX_6_18' .config | tee -a ../sources.txt
+
+      - name: Pre-build checks
+        working-directory: openwrt
+        shell: bash   # adds -o pipefail, so a failing check fails the job (plain "run" would hide check.sh's exit code behind tee)
+        run: bash ../bundle/check.sh pre "$PWD" | tee ../pre-check.log
+
+      # ---------------------------------------------------------------- dry run
+      - name: Host tools (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make tools/install -j"$(nproc)" 2>&1 | tee ../tools-install.log | tail -n 5
+
+      - name: Download all sources and verify hashes (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make download -j8 2>&1 | tee ../download.log | tail -n 15
+          if grep -E 'No more mirrors to try|Cannot download|Failed to download' ../download.log; then
+            echo "SOURCE DOWNLOAD FAILURES - do not build"; exit 1
+          fi
+          echo "--- mirror retries (informational; a retry that later succeeded is fine):"
+          grep -E 'Hash mismatch|Download failed' ../download.log | sort | uniq -c | head -n 20 || true
+          # tiny files in dl/ are usually HTML error pages saved instead of a tarball
+          find dl -type f -size -1k -print | tee ../dl-tiny.log
+          if [ -s ../dl-tiny.log ]; then echo "EMPTY/TINY DOWNLOADS"; exit 1; fi
+          echo "All sources downloaded and verified."
+
+      - name: Validate kernel patches apply (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make target/linux/download target/linux/prepare V=s 2>&1 | tee ../kernel-prepare.log | tail -n 30
+          if grep -E 'Hunk #[0-9]+ FAILED|Reversed \(or previously applied\)|can.t find file to patch|Patch failed|saving rejects' ../kernel-prepare.log; then
+            echo "KERNEL PATCH FAILURES - do not build"; exit 1
+          fi
+          echo "--- patches applied with fuzz/offset (informational):"
+          grep -hE 'with fuzz|FUZZ' ../kernel-prepare.log | sort | uniq -c | sort -rn | head -n 40 || true
+          echo "Patch validation passed."
+
+      - name: Kernel source checks (prepared tree, dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: bash ../bundle/check.sh src "$PWD" | tee ../src-check.log
+
+      - name: Kernel configure and symbol reports (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          # OpenWrt kernel configure (via the dtb target, which depends on it) with the Debian cross compiler (the real toolchain is not built in a dry run).
+          # stdin is fed with empty lines: a symbol that is new in 7.3 and not in OpenWrt's config takes its Kconfig default.
+          (yes '' || true) | make target/linux/dtb TARGET_CROSS=aarch64-linux-gnu- V=s 2>&1 | tee ../kernel-configure.log | tail -n 20
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          echo "KD=$KD" | tee -a ../sources.txt
+          test -f "$KD/.config" || { echo "kernel .config was not generated"; exit 1; }
+          cp "$KD/.config.set" "$KD/.config.newcheck"
+          make -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KCONFIG_CONFIG=.config.newcheck listnewconfig 2>&1 | grep -E '^CONFIG_' | sort > ../new-kernel-symbols.txt || true
+          echo "kernel symbols new in 7.3 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt) (listed in new-kernel-symbols.txt; they take their Kconfig default)"
+          head -n 60 ../new-kernel-symbols.txt || true
+          # symbols OpenWrt's mt7622 config turns on (=y/=m) that the 7.3 kernel did not keep: removed or renamed in 7.3, or an unmet dependency
+          grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config.set" | sort -u > ../kernel-wanted.txt
+          grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config" | sort -u > ../kernel-final.txt
+          comm -23 ../kernel-wanted.txt ../kernel-final.txt > ../dropped-kernel-symbols.txt || true
+          echo "symbols OpenWrt enables that the final 7.3 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
+          head -n 60 ../dropped-kernel-symbols.txt || true
+
+      - name: Kernel config checks - E8450 hardware options (dry run)
+        if: ${{ inputs.dry_run }}
+        continue-on-error: true   # a FAIL line is the finding; the compile smoke test below should still run in the same run
+        working-directory: openwrt
+        shell: bash
+        run: bash ../bundle/check.sh cfg "$PWD" | tee ../cfg-check.log
+
+      - name: Kernel compile smoke test - Image, dtbs, modules (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          (yes '' || true) | make -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- oldconfig > ../kernel-oldconfig.log 2>&1 || { tail -n 30 ../kernel-oldconfig.log; exit 1; }
+          make -k -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs modules 2>&1 | tee ../kernel-smoke.log | tail -n 25
+          if grep -E 'error:|Error [0-9]+|\*\*\*' ../kernel-smoke.log | grep -v 'Error 0' | head -n 40 | grep -q .; then
+            echo "KERNEL COMPILE ERRORS (kernel-smoke-errors.log has the lines)"; exit 1
+          fi
+          echo "--- warnings from files touched by the E8450 (informational):"
+          grep -E 'warning:' ../kernel-smoke.log | grep -E 'mtk_|mt7622|mt7530|mt6380|pcie-mediatek|spi-mtk|mtk_bmt|fitblk|mtk_wed' | sort | uniq -c | head -n 30 || true
+
+      - name: Compile the E8450 device trees (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          for name in mt7622-linksys-e8450-ubi mt7622-linksys-e8450; do
+            echo "== $name"
+            cpp -nostdinc -I "$KD/include" -I "$KD/arch/arm64/boot/dts" -I "$KD/arch/arm64/boot/dts/mediatek" -I target/linux/mediatek/dts -undef -D__DTS__ \
+              -x assembler-with-cpp "target/linux/mediatek/dts/$name.dts" \
+              | "$KD/scripts/dtc/dtc" -I dts -O dtb -@ -b 0 -i "$KD/arch/arm64/boot/dts/mediatek" -i target/linux/mediatek/dts -o "../$name.dtb" - 2>&1 | tee -a ../dts-check.log
+            ls -l "../$name.dtb"
+          done
+
+      - name: Wi-Fi stack (mac80211 backports, mt76) prepare and compile against the kernel (dry run)
+        if: ${{ inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          # Applies the mac80211/mt76 patch series (where a 7.3 kernel needs fixes) and compiles both with the Debian cross compiler.
+          # The E8450 uses mt76 for both radios (mt7915e 5 GHz on PCIe, mt7615 2.4 GHz SoC wmac).
+          make package/kernel/mac80211/download package/kernel/mt76/download package/kernel/mac80211/prepare package/kernel/mt76/prepare V=s 2>&1 | tee ../wifi-prepare.log | tail -n 15
+          if grep -E 'Hunk #[0-9]+ FAILED|Patch failed|can.t find file to patch|saving rejects' ../wifi-prepare.log; then
+            echo "WI-FI PATCH FAILURES - do not build"; exit 1
+          fi
+          make -k package/kernel/mac80211/compile package/kernel/mt76/compile TARGET_CROSS=aarch64-linux-gnu- V=s 2>&1 | tee ../wifi-compile.log | tail -n 25
+          if grep -E 'ERROR: package/kernel/.* failed to build|error:' ../wifi-compile.log | head -n 20; then
+            echo "WI-FI COMPILE FAILURES"; exit 1
+          fi
+
+      # ---------------------------------------------------------------- full build
+      - name: Download sources
+        if: ${{ !inputs.dry_run }}
+        working-directory: openwrt
+        run: make download -j8
+
+      - name: Host tools and toolchain
+        if: ${{ !inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make tools/install toolchain/install -j"$(nproc)" 2>&1 | tee ../toolchain-install.log | tail -n 5
+
+      - name: Kernel configure and symbol reports
+        if: ${{ !inputs.dry_run }}
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          # stdin is fed with empty lines: a symbol that is new in 7.3 and not in OpenWrt's config takes its Kconfig default.
+          (yes '' || true) | make target/linux/dtb V=s 2>&1 | tee ../kernel-configure.log | tail -n 20
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          test -f "$KD/.config" || { echo "kernel .config was not generated"; exit 1; }
+          GCC=$(ls "$PWD"/staging_dir/toolchain-*/bin/aarch64-openwrt-linux-musl-gcc | head -n 1)
+          CROSS=${GCC%gcc}
+          echo "cross prefix: $CROSS"
+          cp "$KD/.config.set" "$KD/.config.newcheck"
+          make -C "$KD" ARCH=arm64 CROSS_COMPILE="$CROSS" KCONFIG_CONFIG=.config.newcheck listnewconfig 2>&1 | grep -E '^CONFIG_' | sort > ../new-kernel-symbols.txt || true
+          echo "kernel symbols new in 7.3 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt)"
+          head -n 60 ../new-kernel-symbols.txt || true
+          # write the defaults into .config now, so no later kernel build step has to ask about them
+          (yes '' || true) | make -C "$KD" ARCH=arm64 CROSS_COMPILE="$CROSS" oldconfig > ../kernel-oldconfig.log 2>&1 || { tail -n 30 ../kernel-oldconfig.log; exit 1; }
+          grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config.set" | sort -u > ../kernel-wanted.txt
+          grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config" | sort -u > ../kernel-final.txt
+          comm -23 ../kernel-wanted.txt ../kernel-final.txt > ../dropped-kernel-symbols.txt || true
+          echo "symbols OpenWrt enables that the final 7.3 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
+          head -n 60 ../dropped-kernel-symbols.txt || true
+
+      - name: Kernel config checks - E8450 hardware options
+        if: ${{ !inputs.dry_run }}
+        continue-on-error: true   # a FAIL line is the finding; the build should still finish so the image and logs exist
+        working-directory: openwrt
+        shell: bash
+        run: bash ../bundle/check.sh cfg "$PWD" | tee ../cfg-check.log
+
+      - name: Kernel compile first (fail fast)
+        if: ${{ !inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make target/linux/compile -j"$(nproc)" V=s 2>&1 | tee ../kernel-compile.log | tail -n 15
+
+      - name: Build
+        if: ${{ !inputs.dry_run }}
+        working-directory: openwrt
+        run: |
+          set -o pipefail
+          make -j"$(($(nproc) + 1))" 2>&1 | tee ../build.log || make -j1 V=s 2>&1 | tee -a ../build.log
+
+      - name: Post-build checks
+        if: ${{ !inputs.dry_run }}
+        continue-on-error: true   # a check-script bug must never throw away a finished image; result is in post-check.log
+        working-directory: openwrt
+        shell: bash
+        run: bash ../bundle/check.sh post "$PWD" | tee ../post-check.log
+
+      - name: Collect output
+        if: ${{ !inputs.dry_run && !cancelled() }}
+        working-directory: openwrt
+        run: |
+          mkdir -p ../out
+          t=bin/targets/mediatek/mt7622
+          find "$t" -maxdepth 1 -type f \( -name "*${DEVICE}*sysupgrade*" -o -name "*${DEVICE}*.manifest" -o -name "*${DEVICE}*recovery*" \) -exec cp -v {} ../out/ \;
+          cp -v "$t"/SHA256SUMS.e8450 ../out/ 2>/dev/null || true
+          cp .config ../out/build.config
+          kcfg=$(ls build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config 2>/dev/null | head -1)
+          if [ -n "$kcfg" ]; then cp "$kcfg" ../out/kernel.config; fi
+          for f in pre-check.log cfg-check.log post-check.log sources.txt selected-packages.txt resolved.diffconfig new-kernel-symbols.txt dropped-kernel-symbols.txt; do
+            cp "../$f" ../out/ 2>/dev/null || true
+          done
+          cp ../bundle/pins.env ../out/
+          ls -l ../out
+
+      - name: Upload image
+        if: ${{ !inputs.dry_run && !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8450-openwrt-linux73-${{ inputs.device }}
+          path: out/
+          if-no-files-found: error
+
+      - name: Upload dry-run report
+        if: ${{ always() && inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-report
+          path: |
+            sources.txt
+            pre-check.log
+            tools-install.log
+            download.log
+            dl-tiny.log
+            kernel-prepare.log
+            wifi-prepare.log
+            src-check.log
+            kernel-configure.log
+            cfg-check.log
+            new-kernel-symbols.txt
+            dropped-kernel-symbols.txt
+            kernel-oldconfig.log
+            dts-check.log
+            selected-packages.txt
+            resolved.diffconfig
+            openwrt/.config
+          if-no-files-found: ignore
+
+      - name: Publish logs to branch ci-logs-dry / ci-logs-build
+        if: ${{ always() }}
+        run: |
+          rm -rf /tmp/ci-logs && mkdir -p /tmp/ci-logs
+          for f in sources.txt selected-packages.txt resolved.diffconfig new-kernel-symbols.txt dropped-kernel-symbols.txt; do
+            if [ -f "$f" ]; then cp "$f" "/tmp/ci-logs/$f"; fi
+          done
+          for f in pre-check.log tools-install.log toolchain-install.log download.log dl-tiny.log kernel-prepare.log src-check.log wifi-prepare.log \
+                   kernel-configure.log kernel-oldconfig.log cfg-check.log dts-check.log post-check.log; do
+            if [ -f "$f" ]; then tail -n 2000 "$f" > "/tmp/ci-logs/$f"; fi
+          done
+          # compile logs: tail plus the error/warning lines, so a failure can be read without the full log
+          for f in kernel-smoke.log kernel-compile.log wifi-compile.log build.log; do
+            if [ -f "$f" ]; then
+              tail -n 1500 "$f" > "/tmp/ci-logs/${f%.log}-tail.log"
+              grep -nE 'error:|Error [0-9]+|\*\*\*|undefined reference|No rule to make target|implicit declaration|incompatible pointer' "$f" | tail -n 150 > "/tmp/ci-logs/${f%.log}-errors.log" || true
+              echo "$f lines: $(wc -l < "$f")" >> /tmp/ci-logs/RUN.txt
+            fi
+          done
+          if [ -f openwrt/.config ]; then cp openwrt/.config /tmp/ci-logs/resolved.config; fi
+          kcfg=$(ls openwrt/build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config 2>/dev/null | head -1)
+          if [ -n "$kcfg" ]; then cp "$kcfg" /tmp/ci-logs/kernel.config; fi
+          if [ -d openwrt/logs ]; then
+            (cd openwrt && find logs -type f -name '*.txt' | head -n 60 | while read -r f; do
+              mkdir -p "/tmp/ci-logs/$(dirname "$f")"; tail -n 300 "$f" > "/tmp/ci-logs/$f"; done)
+          fi
+          # a check script that failed is a finding even when the job went on (those steps are continue-on-error)
+          for f in pre-check.log src-check.log cfg-check.log post-check.log; do
+            if [ -f "$f" ]; then echo "$f: $(grep -E '^(ALL CHECKS PASSED|CHECKS FAILED)' "$f" | tail -n 1)" >> /tmp/ci-logs/RUN.txt; fi
+          done
+          echo "run ${{ github.run_id }} device=${DEVICE} openwrt_sha=${OPENWRT_SHA} dry_run=${DRY_RUN} job_status=${{ job.status }}" >> /tmp/ci-logs/RUN.txt
+          cp bundle/pins.env /tmp/ci-logs/pins.env
+          cd /tmp/ci-logs
+          BR=ci-logs-$([ "${DRY_RUN}" = "true" ] && echo dry || echo build)
+          git init -q -b "$BR"
+          git config user.email ci@example.com
+          git config user.name ci
+          git add -A
+          git commit -q -m "logs for run ${{ github.run_id }}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$BR:$BR"
