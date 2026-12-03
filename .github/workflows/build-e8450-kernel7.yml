@@ -256,22 +256,19 @@ jobs:
             ls -l "../$name.dtb"
           done
 
-      - name: Wi-Fi stack (mac80211 backports, mt76) prepare and compile against the kernel (dry run)
+      - name: Wi-Fi stack (mac80211 backports, mt76) patch prepare (dry run)
         if: ${{ inputs.dry_run }}
         working-directory: openwrt
         shell: bash
         run: |
           set -o pipefail
-          # Applies the mac80211/mt76 patch series (where a 7.3 kernel needs fixes) and compiles both with the Debian cross compiler.
-          # The E8450 uses mt76 for both radios (mt7915e 5 GHz on PCIe, mt7615 2.4 GHz SoC wmac).
+          # Applies the mac80211/mt76 patch series (where a 7.3 kernel needs fixes). Compiling them needs the OpenWrt toolchain
+          # (libc/libgcc packages), which a dry run does not build; the full build compiles both.
           make package/kernel/mac80211/download package/kernel/mt76/download package/kernel/mac80211/prepare package/kernel/mt76/prepare V=s 2>&1 | tee ../wifi-prepare.log | tail -n 15
           if grep -E 'Hunk #[0-9]+ FAILED|Patch failed|can.t find file to patch|saving rejects' ../wifi-prepare.log; then
             echo "WI-FI PATCH FAILURES - do not build"; exit 1
           fi
-          make -k package/kernel/mac80211/compile package/kernel/mt76/compile TARGET_CROSS=aarch64-linux-gnu- V=s 2>&1 | tee ../wifi-compile.log | tail -n 25
-          if grep -E 'ERROR: package/kernel/.* failed to build|error:' ../wifi-compile.log | head -n 20; then
-            echo "WI-FI COMPILE FAILURES"; exit 1
-          fi
+          echo "Wi-Fi patch validation passed."
 
       # ---------------------------------------------------------------- full build
       - name: Download sources

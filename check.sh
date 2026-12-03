@@ -153,7 +153,7 @@ post)
     soft "odhcpd daemon"             test -x "$root/usr/sbin/odhcpd"
     soft "NO dnsmasq binary"         bash -c '! test -e "'"$root"'/usr/sbin/dnsmasq"'
     soft "qosmate init stamped 1.9.0" bash -c 'grep -q "^VERSION=\"1.9.0\"$" "'"$root"'/etc/init.d/qosmate"'
-    soft "qosmate frontend stamped 1.9.0" grep -qF "const UI_VERSION = '1.9.0';" "$root/www/luci-static/resources/view/settings.js"
+    soft "qosmate frontend stamped 1.9.0" grep -qF "const UI_VERSION = '1.9.0';" "$root/www/luci-static/resources/view/qosmate/settings.js"
     soft "qosmate script"            test -f "$root/etc/qosmate.sh"
     soft "qosmate init script"       test -f "$root/etc/init.d/qosmate"
     soft "qosmate default config"    test -f "$root/etc/config/qosmate"
@@ -163,13 +163,17 @@ post)
     soft "unbound-anchor"            test -x "$root/usr/sbin/unbound-anchor"
     soft "chronyd"                   test -x "$root/usr/sbin/chronyd"
     soft "vsftpd"                    test -x "$root/usr/sbin/vsftpd"
-    soft "ksmbd.mountd"              test -x "$root/usr/sbin/ksmbd.mountd"
-    soft "lsusb"                     test -x "$root/usr/bin/lsusb"
+    # ksmbd.mountd and lsusb are symlinks to /usr/libexec (absolute targets), which do not resolve on the build host: test the link itself
+    soft "ksmbd.mountd"              bash -c 'test -L "$1" || test -x "$1"' _ "$root/usr/sbin/ksmbd.mountd"
+    soft "ksmbd.tools (libexec)"     test -x "$root/usr/libexec/ksmbd.tools"
+    soft "lsusb"                     bash -c 'test -L "$1" || test -x "$1"' _ "$root/usr/bin/lsusb"
+    soft "lsusb-usbutils (libexec)"  test -x "$root/usr/libexec/lsusb-usbutils"
     soft "e2fsck"                    test -x "$root/usr/sbin/e2fsck"
     soft "block (block-mount)"       test -x "$root/sbin/block"
     soft "fitblk (UBI FIT boot)"     test -x "$root/usr/sbin/fitblk"
     soft "temp-status rpcd script"   test -f "$root/usr/share/rpcd/ucode/luci.temp-status"
-    soft "ext4 module"               has_glob "$root/lib/modules/*/ext4.ko"
+    # ext4 is built into the E8450 kernel (CONFIG_EXT4_FS=y), so kmod-fs-ext4 ships no ext4.ko: check the kernel config instead
+    soft "ext4 built into the kernel" bash -c 'grep -q "^CONFIG_EXT4_FS=y" "$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config | head -1)"' 
     soft "usb-storage-uas module"    has_glob "$root/lib/modules/*/uas.ko"
     soft "mt7915e module"            has_glob "$root/lib/modules/*/mt7915e.ko"
     soft "sch_cake module"           has_glob "$root/lib/modules/*/sch_cake.ko"
