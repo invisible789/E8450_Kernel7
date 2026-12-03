@@ -1,0 +1,80 @@
+name: Kernel source diff (diagnostic)
+
+# Diagnostic only, builds nothing: downloads two vanilla kernel releases and diffs the sources that matter for the E8450's USB port
+# (xhci-mtk, USB core, UAS/usb-storage, mtu3, t-phy, power domains, mt7622 clocks and device tree). The result is pushed to the
+# branch ci-logs-diff (full diffs per area plus a diffstat), so it can be read without running anything on the router.
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_version:
+        description: "Older kernel (the 6.18 line the E8450 ran before)"
+        default: "6.18.64"
+        type: string
+      new_version:
+        description: "Newer kernel (the 7.3 line of this build)"
+        default: "7.3.7"
+        type: string
+
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - name: Download and unpack both kernels
+        run: |
+          set -e
+          for v in "${{ inputs.old_version }}" "${{ inputs.new_version }}"; do
+            major=${v%%.*}
+            curl -fsSL --retry 5 -o "linux-$v.tar.xz" "https://cdn.kernel.org/pub/linux/kernel/v${major}.x/linux-$v.tar.xz"
+            tar -xJf "linux-$v.tar.xz"
+            ls -d "linux-$v"
+          done
+
+      - name: Diff the USB-relevant areas
+        run: |
+          O="linux-${{ inputs.old_version }}"; N="linux-${{ inputs.new_version }}"
+          mkdir -p out
+          d() { # name path...   (paths relative to the tree root; missing paths are skipped on either side)
+            name=$1; shift
+            : > "out/$name.diff"
+            for p in "$@"; do
+              if [ -e "$O/$p" ] || [ -e "$N/$p" ]; then
+                diff -ruN --exclude='*.o' --exclude='*.cmd' "$O/$p" "$N/$p" >> "out/$name.diff" || true
+              fi
+            done
+            printf '%-14s %8d diff lines, %4d files changed\n' "$name" "$(wc -l < out/$name.diff)" "$(grep -c '^diff ' out/$name.diff)" | tee -a out/SUMMARY.txt
+          }
+          d xhci-mtk      drivers/usb/host/xhci-mtk.c drivers/usb/host/xhci-mtk.h drivers/usb/host/xhci-mtk-sch.c
+          d xhci-core     drivers/usb/host/xhci.c drivers/usb/host/xhci.h drivers/usb/host/xhci-ring.c drivers/usb/host/xhci-mem.c drivers/usb/host/xhci-hub.c drivers/usb/host/xhci-plat.c drivers/usb/host/xhci-plat.h drivers/usb/host/xhci-pci.c
+          d mtu3          drivers/usb/mtu3
+          d tphy          drivers/phy/mediatek/phy-mtk-tphy.c drivers/phy/mediatek/phy-mtk-io.h drivers/phy/mediatek/phy-mtk-xsphy.c
+          d usb-core      drivers/usb/core
+          d uas-storage   drivers/usb/storage/uas.c drivers/usb/storage/usb.c drivers/usb/storage/scsiglue.c drivers/usb/storage/unusual_uas.h drivers/usb/storage/unusual_devs.h
+          d pmdomain      drivers/pmdomain/mediatek drivers/soc/mediatek/mtk-pm-domains.c drivers/soc/mediatek/mtk-pm-domains.h drivers/soc/mediatek/mtk-scpsys.c
+          d clk-mt7622    drivers/clk/mediatek/clk-mt7622.c drivers/clk/mediatek/clk-mt7622-apmixedsys.c drivers/clk/mediatek/clk-mt7622-ethsys.c drivers/clk/mediatek/clk-mt7622-hifsys.c drivers/clk/mediatek/clk-mt7622-pericfg.c
+          d dts-mt7622    arch/arm64/boot/dts/mediatek/mt7622.dtsi arch/arm64/boot/dts/mediatek/mt7622-rfb1.dts
+          d regulator     drivers/regulator/fixed.c drivers/regulator/gpio-regulator.c drivers/regulator/core.c
+          d dt-bindings   Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
+          d pm-runtime    drivers/base/power/runtime.c
+          # the t-phy / xhci-mtk / ssusb nodes of the new tree, for reading the device tree as it will be built
+          grep -nE -A30 'ssusb: usb@1a0c0000|u3phy: t-phy|xhci: usb@' "$N/arch/arm64/boot/dts/mediatek/mt7622.dtsi" > out/mt7622-usb-nodes-new.txt || true
+          grep -nE -A30 'ssusb: usb@1a0c0000|u3phy: t-phy|xhci: usb@' "$O/arch/arm64/boot/dts/mediatek/mt7622.dtsi" > out/mt7622-usb-nodes-old.txt || true
+          # xhci-mtk probe options present in each version
+          grep -nE 'of_property_read|device_property_read|device_property_present' "$O/drivers/usb/host/xhci-mtk.c" > out/xhci-mtk-props-old.txt || true
+          grep -nE 'of_property_read|device_property_read|device_property_present' "$N/drivers/usb/host/xhci-mtk.c" > out/xhci-mtk-props-new.txt || true
+          for f in out/*.diff; do head -c 3000000 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
+          cat out/SUMMARY.txt
+
+      - name: Publish to branch ci-logs-diff
+        run: |
+          echo "diff ${{ inputs.old_version }} -> ${{ inputs.new_version }}  run ${{ github.run_id }}" > out/RUN.txt
+          cd out
+          git init -q -b ci-logs-diff
+          git config user.email ci@example.com
+          git config user.name ci
+          git add -A
+          git commit -q -m "kernel diff ${{ inputs.old_version }} -> ${{ inputs.new_version }}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-logs-diff:ci-logs-diff
