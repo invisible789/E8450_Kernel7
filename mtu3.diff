@@ -1,0 +1,233 @@
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3.h linux-7.3.7/drivers/usb/mtu3/mtu3.h
+--- linux-6.18.64/drivers/usb/mtu3/mtu3.h	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3.h	2026-11-30 11:56:47.000000000 +0000
+@@ -65,7 +65,7 @@
+ #define MTU3_U3_IP_SLOT_DEFAULT 2
+ #define MTU3_U2_IP_SLOT_DEFAULT 1
+ 
+-/**
++/*
+  * IP TRUNK version
+  * from 0x1003 version, USB3 Gen2 is supported, two changes affect driver:
+  * 1. MAXPKT and MULTI bits layout of TXCSR1 and RXCSR1 are adjusted,
+@@ -74,9 +74,9 @@
+  */
+ #define MTU3_TRUNK_VERS_1003	0x1003
+ 
+-/**
++/*
+  * Normally the device works on HS or SS, to simplify fifo management,
+- * devide fifo into some 512B parts, use bitmap to manage it; And
++ * divide fifo into some 512B parts, use bitmap to manage it; And
+  * 128 bits size of bitmap is large enough, that means it can manage
+  * up to 64KB fifo size.
+  * NOTE: MTU3_EP_FIFO_UNIT should be power of two
+@@ -85,7 +85,7 @@
+ #define MTU3_FIFO_BIT_SIZE		128
+ #define MTU3_U2_IP_EP0_FIFO_SIZE	64
+ 
+-/**
++/*
+  * Maximum size of ep0 response buffer for ch9 requests,
+  * the SET_SEL request uses 6 so far, and GET_STATUS is 2
+  */
+@@ -103,6 +103,7 @@
+ };
+ 
+ /**
++ * enum mtu3_g_ep0_state - endpoint 0 states
+  * @MU3D_EP0_STATE_SETUP: waits for SETUP or received a SETUP
+  *		without data stage.
+  * @MU3D_EP0_STATE_TX: IN data stage
+@@ -121,11 +122,12 @@
+ };
+ 
+ /**
+- * MTU3_DR_FORCE_NONE: automatically switch host and periperal mode
++ * enum mtu3_dr_force_mode - indicates host/OTG operating mode
++ * @MTU3_DR_FORCE_NONE: automatically switch host and peripheral mode
+  *		by IDPIN signal.
+- * MTU3_DR_FORCE_HOST: force to enter host mode and override OTG
++ * @MTU3_DR_FORCE_HOST: force to enter host mode and override OTG
+  *		IDPIN signal.
+- * MTU3_DR_FORCE_DEVICE: force to enter peripheral mode.
++ * @MTU3_DR_FORCE_DEVICE: force to enter peripheral mode.
+  */
+ enum mtu3_dr_force_mode {
+ 	MTU3_DR_FORCE_NONE = 0,
+@@ -134,6 +136,7 @@
+ };
+ 
+ /**
++ * struct mtu3_fifo_info - HW FIFO description and management data
+  * @base: the base address of fifo
+  * @limit: the bitmap size in bits
+  * @bitmap: fifo bitmap in unit of @MTU3_EP_FIFO_UNIT
+@@ -145,7 +148,7 @@
+ };
+ 
+ /**
+- * General Purpose Descriptor (GPD):
++ * struct qmu_gpd - General Purpose Descriptor (GPD):
+  *	The format of TX GPD is a little different from RX one.
+  *	And the size of GPD is 16 bytes.
+  *
+@@ -179,11 +182,13 @@
+ } __packed;
+ 
+ /**
+-* dma: physical base address of GPD segment
+-* start: virtual base address of GPD segment
+-* end: the last GPD element
+-* enqueue: the first empty GPD to use
+-* dequeue: the first completed GPD serviced by ISR
++* struct mtu3_gpd_ring - GPD ring descriptor
++* @dma: physical base address of GPD segment
++* @start: virtual base address of GPD segment
++* @end: the last GPD element
++* @enqueue: the first empty GPD to use
++* @dequeue: the first completed GPD serviced by ISR
++*
+ * NOTE: the size of GPD ring should be >= 2
+ */
+ struct mtu3_gpd_ring {
+@@ -195,6 +200,7 @@
+ };
+ 
+ /**
++* struct otg_switch_mtk - OTG/dual-role switch management
+ * @vbus: vbus 5V used by host mode
+ * @edev: external connector used to detect vbus and iddig changes
+ * @id_nb : notifier for iddig(idpin) detection
+@@ -222,6 +228,7 @@
+ };
+ 
+ /**
++ * struct ssusb_mtk - SuperSpeed USB descriptor (MTK)
+  * @mac_base: register base address of device MAC, exclude xHCI's
+  * @ippc_base: register base address of IP Power and Clock interface (IPPC)
+  * @vusb33: usb3.3V shared by device/host IP
+@@ -268,6 +275,7 @@
+ };
+ 
+ /**
++ * struct mtu3_ep - common mtu3 endpoint description
+  * @fifo_size: it is (@slot + 1) * @fifo_seg_size
+  * @fifo_seg_size: it is roundup_pow_of_two(@maxp)
+  */
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3_core.c linux-7.3.7/drivers/usb/mtu3/mtu3_core.c
+--- linux-6.18.64/drivers/usb/mtu3/mtu3_core.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3_core.c	2026-11-30 11:56:47.000000000 +0000
+@@ -290,7 +290,7 @@
+ 
+ 	/* delay about 0.1us from detecting reset to send chirp-K */
+ 	mtu3_clrbits(mbase, U3D_LINK_RESET_INFO, WTCHRP_MSK);
+-	/* enable automatical HWRW from L1 */
++	/* enable automatic HWRW from L1 */
+ 	mtu3_setbits(mbase, U3D_POWER_MANAGEMENT, LPM_HRWE);
+ }
+ 
+@@ -613,7 +613,7 @@
+ 
+ 	/* one for ep0, another is reserved */
+ 	mtu->num_eps = min(in_ep_num, out_ep_num) + 1;
+-	ep_array = kcalloc(mtu->num_eps * 2, sizeof(*ep_array), GFP_KERNEL);
++	ep_array = kzalloc_objs(*ep_array, mtu->num_eps * 2);
+ 	if (ep_array == NULL)
+ 		return -ENOMEM;
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3_gadget.c linux-7.3.7/drivers/usb/mtu3/mtu3_gadget.c
+--- linux-6.18.64/drivers/usb/mtu3/mtu3_gadget.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3_gadget.c	2026-11-30 11:56:47.000000000 +0000
+@@ -235,7 +235,7 @@
+ 	struct mtu3_ep *mep = to_mtu3_ep(ep);
+ 	struct mtu3_request *mreq;
+ 
+-	mreq = kzalloc(sizeof(*mreq), gfp_flags);
++	mreq = kzalloc_obj(*mreq, gfp_flags);
+ 	if (!mreq)
+ 		return NULL;
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3_host.c linux-7.3.7/drivers/usb/mtu3/mtu3_host.c
+--- linux-6.18.64/drivers/usb/mtu3/mtu3_host.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3_host.c	2026-11-30 11:56:47.000000000 +0000
+@@ -46,6 +46,14 @@
+ #define WC1_IS_P_95		BIT(12)
+ #define WC1_IS_EN_P0_95		BIT(6)
+ 
++/* mt8196 */
++#define PERI_WK_CTRL0_8196	0x08
++#define WC0_IS_EN_P0_96		BIT(0)
++#define WC0_IS_EN_P1_96		BIT(7)
++
++#define PERI_WK_CTRL1_8196	0x10
++#define WC1_IS_EN_P2_96		BIT(0)
++
+ /* mt2712 etc */
+ #define PERI_SSUSB_SPM_CTRL	0x0
+ #define SSC_IP_SLEEP_EN	BIT(4)
+@@ -59,6 +67,9 @@
+ 	SSUSB_UWK_V1_3,		/* mt8195 IP0 */
+ 	SSUSB_UWK_V1_5 = 105,	/* mt8195 IP2 */
+ 	SSUSB_UWK_V1_6,		/* mt8195 IP3 */
++	SSUSB_UWK_V1_7, 	/* mt8196 IP0 */
++	SSUSB_UWK_V1_8, 	/* mt8196 IP1 */
++	SSUSB_UWK_V1_9, 	/* mt8196 IP2 */
+ };
+ 
+ /*
+@@ -100,6 +111,21 @@
+ 		msk = WC0_IS_EN_P3_95 | WC0_IS_C_95(0x7) | WC0_IS_P_95;
+ 		val = enable ? (WC0_IS_EN_P3_95 | WC0_IS_C_95(0x1)) : 0;
+ 		break;
++	case SSUSB_UWK_V1_7:
++		reg = ssusb->uwk_reg_base + PERI_WK_CTRL0_8196;
++		msk = WC0_IS_EN_P0_96;
++		val = enable ? msk : 0;
++		break;
++	case SSUSB_UWK_V1_8:
++		reg = ssusb->uwk_reg_base + PERI_WK_CTRL0_8196;
++		msk = WC0_IS_EN_P1_96;
++		val = enable ? msk : 0;
++		break;
++	case SSUSB_UWK_V1_9:
++		reg = ssusb->uwk_reg_base + PERI_WK_CTRL1_8196;
++		msk = WC1_IS_EN_P2_96;
++		val = enable ? msk : 0;
++		break;
+ 	case SSUSB_UWK_V2:
+ 		reg = ssusb->uwk_reg_base + PERI_SSUSB_SPM_CTRL;
+ 		msk = SSC_IP_SLEEP_EN | SSC_SPM_INT_EN;
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3_plat.c linux-7.3.7/drivers/usb/mtu3/mtu3_plat.c
+--- linux-6.18.64/drivers/usb/mtu3/mtu3_plat.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3_plat.c	2026-11-30 11:56:47.000000000 +0000
+@@ -431,7 +431,6 @@
+ 	}
+ 
+ 	device_enable_async_suspend(dev);
+-	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_put_autosuspend(dev);
+ 	pm_runtime_forbid(dev);
+ 
+@@ -545,7 +544,8 @@
+ 
+ 	ssusb_phy_power_off(ssusb);
+ 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
+-	ssusb_wakeup_set(ssusb, true);
++	if (device_may_wakeup(dev) && (ssusb->is_host || PMSG_IS_AUTO(msg)))
++		ssusb_wakeup_set(ssusb, true);
+ 	return 0;
+ 
+ sleep_err:
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/mtu3/mtu3_qmu.c linux-7.3.7/drivers/usb/mtu3/mtu3_qmu.c
+--- linux-6.18.64/drivers/usb/mtu3/mtu3_qmu.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/mtu3/mtu3_qmu.c	2026-11-30 11:56:47.000000000 +0000
+@@ -221,7 +221,7 @@
+ 	return ring->dequeue;
+ }
+ 
+-/* check if a ring is emtpy */
++/* check if a ring is empty */
+ static bool gpd_ring_empty(struct mtu3_gpd_ring *ring)
+ {
+ 	struct qmu_gpd *enq = ring->enqueue;

@@ -1,0 +1,52 @@
+--- linux-6.18.64/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml	2026-11-30 11:56:47.000000000 +0000
+@@ -34,6 +34,7 @@
+           - mediatek,mt8183-xhci
+           - mediatek,mt8186-xhci
+           - mediatek,mt8188-xhci
++          - mediatek,mt8189-xhci
+           - mediatek,mt8192-xhci
+           - mediatek,mt8195-xhci
+           - mediatek,mt8365-xhci
+@@ -168,7 +169,8 @@
+             104 - used by mt8195, IP1, specific 1.04;
+             105 - used by mt8195, IP2, specific 1.05;
+             106 - used by mt8195, IP3, specific 1.06;
+-          enum: [1, 2, 101, 102, 103, 104, 105, 106]
++            110 - used by mt8189, IP4, specific 1.10;
++          enum: [1, 2, 101, 102, 103, 104, 105, 106, 110]
+ 
+   mediatek,u3p-dis-msk:
+     $ref: /schemas/types.yaml#/definitions/uint32
+--- linux-6.18.64/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml	2026-11-30 11:56:47.000000000 +0000
+@@ -28,6 +28,7 @@
+           - mediatek,mt8188-mtu3
+           - mediatek,mt8192-mtu3
+           - mediatek,mt8195-mtu3
++          - mediatek,mt8196-mtu3
+           - mediatek,mt8365-mtu3
+       - const: mediatek,mtu3
+ 
+@@ -200,7 +201,10 @@
+             103 - used by mt8195, IP0, specific 1.03;
+             105 - used by mt8195, IP2, specific 1.05;
+             106 - used by mt8195, IP3, specific 1.06;
+-          enum: [1, 2, 101, 102, 103, 105, 106]
++            107 - used by mt8196, IP0, specific 1.07;
++            108 - used by mt8196, IP1, specific 1.08;
++            109 - used by mt8196, IP2, specific 1.09;
++            enum: [1, 2, 101, 102, 103, 105, 106, 107, 108, 109]
+ 
+   mediatek,u3p-dis-msk:
+     $ref: /schemas/types.yaml#/definitions/uint32
+--- linux-6.18.64/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml	2026-11-30 11:56:47.000000000 +0000
+@@ -80,6 +80,7 @@
+               - mediatek,mt2712-tphy
+               - mediatek,mt6893-tphy
+               - mediatek,mt7629-tphy
++              - mediatek,mt7981-tphy
+               - mediatek,mt7986-tphy
+               - mediatek,mt8183-tphy
+               - mediatek,mt8186-tphy

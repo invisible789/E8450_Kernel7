@@ -1,0 +1,134 @@
+--- linux-6.18.64/drivers/usb/host/xhci-mtk.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/host/xhci-mtk.c	2026-11-30 11:56:47.000000000 +0000
+@@ -185,9 +185,9 @@
+ 		return;
+ 
+ 	value = readl(hcd->regs + HSCH_CFG1);
+-	value &= ~SCH3_RXFIFO_DEPTH_MASK;
+-	value |= FIELD_PREP(SCH3_RXFIFO_DEPTH_MASK,
+-			    SCH_FIFO_TO_KB(mtk->rxfifo_depth) - 1);
++	FIELD_MODIFY(SCH3_RXFIFO_DEPTH_MASK, &value,
++		     SCH_FIFO_TO_KB(mtk->rxfifo_depth) - 1);
++
+ 	writel(value, hcd->regs + HSCH_CFG1);
+ }
+ 
+@@ -468,7 +468,7 @@
+ 	 * MTK xHCI 0.96: PSA is 1 by default even if doesn't support stream,
+ 	 * and it's 3 when support it.
+ 	 */
+-	if (xhci->hci_version < 0x100 && HCC_MAX_PSA(xhci->hcc_params) == 4)
++	if (xhci->hci_version < 0x100 && GET_MAX_PSA_SIZE(xhci->hcc_params) == 4)
+ 		xhci->quirks |= XHCI_BROKEN_STREAMS;
+ }
+ 
+@@ -650,7 +650,7 @@
+ 	}
+ 
+ 	usb3_hcd = xhci_get_usb3_hcd(xhci);
+-	if (usb3_hcd && HCC_MAX_PSA(xhci->hcc_params) >= 4 &&
++	if (usb3_hcd && GET_MAX_PSA_SIZE(xhci->hcc_params) >= 4 &&
+ 	    !(xhci->quirks & XHCI_BROKEN_STREAMS))
+ 		usb3_hcd->can_do_streams = 1;
+ 
+@@ -670,7 +670,6 @@
+ 	}
+ 
+ 	device_enable_async_suspend(dev);
+-	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_put_autosuspend(dev);
+ 	pm_runtime_forbid(dev);
+ 
+--- linux-6.18.64/drivers/usb/host/xhci-mtk.h	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/host/xhci-mtk.h	2026-11-30 11:56:47.000000000 +0000
+@@ -21,7 +21,7 @@
+ /* support at most 64 ep, use 32 size hash table */
+ #define SCH_EP_HASH_BITS	5
+ 
+-/**
++/*
+  * To simplify scheduler algorithm, set a upper limit for ESIT,
+  * if a synchromous ep's ESIT is larger than @XHCI_MTK_MAX_ESIT,
+  * round down to the limit value, that means allocating more
+@@ -34,6 +34,7 @@
+ #define XHCI_MTK_FRAMES_CNT	(XHCI_MTK_MAX_ESIT / UFRAMES_PER_FRAME)
+ 
+ /**
++ * struct mu3h_sch_tt - TT scheduling data
+  * @fs_bus_bw_out: save bandwidth used by FS/LS OUT eps in each uframes
+  * @fs_bus_bw_in: save bandwidth used by FS/LS IN eps in each uframes
+  * @ls_bus_bw: save bandwidth used by LS eps in each uframes
+@@ -51,7 +52,7 @@
+ };
+ 
+ /**
+- * struct mu3h_sch_bw_info: schedule information for bandwidth domain
++ * struct mu3h_sch_bw_info - schedule information for bandwidth domain
+  *
+  * @bus_bw: array to keep track of bandwidth already used at each uframes
+  *
+@@ -63,7 +64,7 @@
+ };
+ 
+ /**
+- * struct mu3h_sch_ep_info: schedule information for endpoint
++ * struct mu3h_sch_ep_info - schedule information for endpoint
+  *
+  * @esit: unit is 125us, equal to 2 << Interval field in ep-context
+  * @num_esit: number of @esit in a period
+@@ -77,6 +78,7 @@
+  * @ep_type: endpoint type
+  * @maxpkt: max packet size of endpoint
+  * @ep: address of usb_host_endpoint struct
++ * @speed: usb device speed
+  * @allocated: the bandwidth is aready allocated from bus_bw
+  * @offset: which uframe of the interval that transfer should be
+  *		scheduled first time within the interval
+@@ -125,7 +127,7 @@
+ #define MU3C_U2_PORT_MAX 5
+ 
+ /**
+- * struct mu3c_ippc_regs: MTK ssusb ip port control registers
++ * struct mu3c_ippc_regs - MTK ssusb ip port control registers
+  * @ip_pw_ctr0~3: ip power and clock control registers
+  * @ip_pw_sts1~2: ip power and clock status registers
+  * @ip_xhci_cap: ip xHCI capability register
+--- linux-6.18.64/drivers/usb/host/xhci-mtk-sch.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/host/xhci-mtk-sch.c	2026-11-30 11:56:47.000000000 +0000
+@@ -179,8 +179,7 @@
+ 	if (utt->multi) {
+ 		tt_index = utt->hcpriv;
+ 		if (!tt_index) {	/* Create the index array */
+-			tt_index = kcalloc(utt->hub->maxchild,
+-					sizeof(*tt_index), GFP_KERNEL);
++			tt_index = kzalloc_objs(*tt_index, utt->hub->maxchild);
+ 			if (!tt_index)
+ 				return ERR_PTR(-ENOMEM);
+ 			utt->hcpriv = tt_index;
+@@ -193,7 +192,7 @@
+ 
+ 	tt = *ptt;
+ 	if (!tt) {	/* Create the mu3h_sch_tt */
+-		tt = kzalloc(sizeof(*tt), GFP_KERNEL);
++		tt = kzalloc_obj(*tt);
+ 		if (!tt) {
+ 			if (allocated_index) {
+ 				utt->hcpriv = NULL;
+@@ -264,7 +263,7 @@
+ 	else
+ 		len = 1;
+ 
+-	sch_ep = kzalloc(struct_size(sch_ep, bw_budget_table, len), GFP_KERNEL);
++	sch_ep = kzalloc_flex(*sch_ep, bw_budget_table, len);
+ 	if (!sch_ep)
+ 		return ERR_PTR(-ENOMEM);
+ 
+@@ -891,7 +890,7 @@
+ 	/* ss IN and OUT are separated */
+ 	num_usb_bus = xhci->usb3_rhub.num_ports * 2 + xhci->usb2_rhub.num_ports;
+ 
+-	sch_array = kcalloc(num_usb_bus, sizeof(*sch_array), GFP_KERNEL);
++	sch_array = kzalloc_objs(*sch_array, num_usb_bus);
+ 	if (sch_array == NULL)
+ 		return -ENOMEM;
+ 

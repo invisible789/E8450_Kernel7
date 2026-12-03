@@ -1,0 +1,1012 @@
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/Makefile linux-7.3.7/drivers/usb/core/Makefile
+--- linux-6.18.64/drivers/usb/core/Makefile	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/Makefile	2026-11-30 11:56:47.000000000 +0000
+@@ -3,10 +3,13 @@
+ # Makefile for USB Core files and filesystem
+ #
+ 
++# define_trace.h needs to know how to find our header
++CFLAGS_trace.o                  := -I$(src)
++
+ usbcore-y := usb.o hub.o hcd.o urb.o message.o driver.o
+ usbcore-y += config.o file.o buffer.o sysfs.o endpoint.o
+ usbcore-y += devio.o notify.o generic.o quirks.o devices.o
+-usbcore-y += phy.o port.o
++usbcore-y += phy.o port.o trace.o
+ 
+ usbcore-$(CONFIG_OF)		+= of.o
+ usbcore-$(CONFIG_USB_XHCI_SIDEBAND)	+= offload.o
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/config.c linux-7.3.7/drivers/usb/core/config.c
+--- linux-6.18.64/drivers/usb/core/config.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/config.c	2026-11-30 11:56:47.000000000 +0000
+@@ -54,10 +54,9 @@
+ 	 * follows the SuperSpeed Endpoint Companion descriptor
+ 	 */
+ 	desc = (struct usb_ssp_isoc_ep_comp_descriptor *) buffer;
+-	if (desc->bDescriptorType != USB_DT_SSP_ISOC_ENDPOINT_COMP ||
+-	    size < USB_DT_SSP_ISOC_EP_COMP_SIZE) {
+-		dev_notice(ddev, "Invalid SuperSpeedPlus isoc endpoint companion"
+-			 "for config %d interface %d altsetting %d ep %d.\n",
++	if (size < USB_DT_SSP_ISOC_EP_COMP_SIZE ||
++	    desc->bDescriptorType != USB_DT_SSP_ISOC_ENDPOINT_COMP) {
++		dev_notice(ddev, "Invalid SuperSpeedPlus isoc endpoint companion for config %d interface %d altsetting %d ep 0x%X.\n",
+ 			 cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		return;
+ 	}
+@@ -91,7 +90,7 @@
+ 		size -= h->bLength;
+ 	}
+ 
+-	dev_notice(ddev, "No eUSB2 isoc ep %d companion for config %d interface %d altsetting %d\n",
++	dev_notice(ddev, "No eUSB2 isoc ep 0x%X companion for config %d interface %d altsetting %d\n",
+ 		   ep->desc.bEndpointAddress, cfgno, inum, asnum);
+ }
+ 
+@@ -115,9 +114,7 @@
+ 	}
+ 
+ 	if (desc->bDescriptorType != USB_DT_SS_ENDPOINT_COMP) {
+-		dev_notice(ddev, "No SuperSpeed endpoint companion for config %d "
+-				" interface %d altsetting %d ep %d: "
+-				"using minimum values\n",
++		dev_notice(ddev, "No SuperSpeed endpoint companion for config %d interface %d altsetting %d ep 0x%X: using minimum values\n",
+ 				cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 
+ 		/* Fill in some default values.
+@@ -141,42 +138,32 @@
+ 
+ 	/* Check the various values */
+ 	if (usb_endpoint_xfer_control(&ep->desc) && desc->bMaxBurst != 0) {
+-		dev_notice(ddev, "Control endpoint with bMaxBurst = %d in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to zero\n", desc->bMaxBurst,
+-				cfgno, inum, asnum, ep->desc.bEndpointAddress);
++		dev_notice(ddev, "Control endpoint with bMaxBurst = %d in config %d interface %d altsetting %d ep 0x%X: setting to zero\n",
++				desc->bMaxBurst, cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		ep->ss_ep_comp.bMaxBurst = 0;
+ 	} else if (desc->bMaxBurst > 15) {
+-		dev_notice(ddev, "Endpoint with bMaxBurst = %d in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to 15\n", desc->bMaxBurst,
+-				cfgno, inum, asnum, ep->desc.bEndpointAddress);
++		dev_notice(ddev, "Endpoint with bMaxBurst = %d in config %d interface %d altsetting %d ep 0x%X: setting to 15\n",
++				desc->bMaxBurst, cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		ep->ss_ep_comp.bMaxBurst = 15;
+ 	}
+ 
+ 	if ((usb_endpoint_xfer_control(&ep->desc) ||
+ 			usb_endpoint_xfer_int(&ep->desc)) &&
+ 				desc->bmAttributes != 0) {
+-		dev_notice(ddev, "%s endpoint with bmAttributes = %d in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to zero\n",
+-				usb_endpoint_xfer_control(&ep->desc) ? "Control" : "Bulk",
++		dev_notice(ddev, "%s endpoint with bmAttributes = %d in config %d interface %d altsetting %d ep 0x%X: setting to zero\n",
++				usb_endpoint_xfer_control(&ep->desc) ? "Control" : "Interrupt",
+ 				desc->bmAttributes,
+ 				cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		ep->ss_ep_comp.bmAttributes = 0;
+ 	} else if (usb_endpoint_xfer_bulk(&ep->desc) &&
+ 			desc->bmAttributes > 16) {
+-		dev_notice(ddev, "Bulk endpoint with more than 65536 streams in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to max\n",
++		dev_notice(ddev, "Bulk endpoint with more than 65536 streams in config %d interface %d altsetting %d ep 0x%X: setting to max\n",
+ 				cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		ep->ss_ep_comp.bmAttributes = 16;
+ 	} else if (usb_endpoint_xfer_isoc(&ep->desc) &&
+ 		   !USB_SS_SSP_ISOC_COMP(desc->bmAttributes) &&
+ 		   USB_SS_MULT(desc->bmAttributes) > 3) {
+-		dev_notice(ddev, "Isoc endpoint has Mult of %d in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to 3\n",
++		dev_notice(ddev, "Isoc endpoint has Mult of %d in config %d interface %d altsetting %d ep 0x%X: setting to 3\n",
+ 				USB_SS_MULT(desc->bmAttributes),
+ 				cfgno, inum, asnum, ep->desc.bEndpointAddress);
+ 		ep->ss_ep_comp.bmAttributes = 2;
+@@ -199,9 +186,7 @@
+ 	if (le16_to_cpu(desc->wBytesPerInterval) > max_tx ||
+ 	    (le16_to_cpu(desc->wBytesPerInterval) < usb_endpoint_maxp(&ep->desc) &&
+ 	     usb_endpoint_is_int_in(&ep->desc))) {
+-		dev_notice(ddev, "%s endpoint with wBytesPerInterval of %d in "
+-				"config %d interface %d altsetting %d ep %d: "
+-				"setting to %d\n",
++		dev_notice(ddev, "%s endpoint with wBytesPerInterval of %d in config %d interface %d altsetting %d ep 0x%X: setting to %d\n",
+ 				usb_endpoint_xfer_isoc(&ep->desc) ? "Isoc" : "Int",
+ 				le16_to_cpu(desc->wBytesPerInterval),
+ 				cfgno, inum, asnum, ep->desc.bEndpointAddress,
+@@ -830,7 +815,7 @@
+ 			nalts[i] = j = USB_MAXALTSETTING;
+ 		}
+ 
+-		intfc = kzalloc(struct_size(intfc, altsetting, j), GFP_KERNEL);
++		intfc = kzalloc_flex(*intfc, altsetting, j);
+ 		config->intf_cache[i] = intfc;
+ 		if (!intfc)
+ 			return -ENOMEM;
+@@ -1072,7 +1057,7 @@
+ 		return -ENOMSG;
+ 	}
+ 
+-	bos = kzalloc(sizeof(*bos), GFP_KERNEL);
++	bos = kzalloc_obj(*bos);
+ 	if (!bos)
+ 		return -ENOMEM;
+ 
+@@ -1093,7 +1078,7 @@
+ 	if (total_len < length)
+ 		return -EINVAL;
+ 
+-	dev->bos = kzalloc(sizeof(*dev->bos), GFP_KERNEL);
++	dev->bos = kzalloc_obj(*dev->bos);
+ 	if (!dev->bos)
+ 		return -ENOMEM;
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/devices.c linux-7.3.7/drivers/usb/core/devices.c
+--- linux-6.18.64/drivers/usb/core/devices.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/devices.c	2026-11-30 11:56:47.000000000 +0000
+@@ -37,6 +37,7 @@
+  */
+ 
+ #include <linux/fs.h>
++#include <linux/slab.h>
+ #include <linux/mm.h>
+ #include <linux/gfp.h>
+ #include <linux/usb.h>
+@@ -408,7 +409,7 @@
+ 		return 0;
+ 	/* allocate 2^1 pages = 8K (on i386);
+ 	 * should be more than enough for one device */
+-	pages_start = (char *)__get_free_pages(GFP_NOIO, 1);
++	pages_start = kmalloc(PAGE_SIZE << 1, GFP_NOIO);
+ 	if (!pages_start)
+ 		return -ENOMEM;
+ 
+@@ -479,7 +480,7 @@
+ 		if (length > *nbytes)
+ 			length = *nbytes;
+ 		if (copy_to_user(*buffer, pages_start + *skip_bytes, length)) {
+-			free_pages((unsigned long)pages_start, 1);
++			kfree(pages_start);
+ 			return -EFAULT;
+ 		}
+ 		*nbytes -= length;
+@@ -490,7 +491,7 @@
+ 	} else
+ 		*skip_bytes -= length;
+ 
+-	free_pages((unsigned long)pages_start, 1);
++	kfree(pages_start);
+ 
+ 	/* Now look at all of this device's children. */
+ 	usb_hub_for_each_child(usbdev, chix, childdev) {
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/devio.c linux-7.3.7/drivers/usb/core/devio.c
+--- linux-6.18.64/drivers/usb/core/devio.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/devio.c	2026-11-30 11:56:47.000000000 +0000
+@@ -245,7 +245,7 @@
+ 	if (ret)
+ 		goto error;
+ 
+-	usbm = kzalloc(sizeof(struct usb_memory), GFP_KERNEL);
++	usbm = kzalloc_obj(struct usb_memory);
+ 	if (!usbm) {
+ 		ret = -ENOMEM;
+ 		goto error_decrease_mem;
+@@ -402,7 +402,7 @@
+ {
+ 	struct async *as;
+ 
+-	as = kzalloc(sizeof(struct async), GFP_KERNEL);
++	as = kzalloc_obj(struct async);
+ 	if (!as)
+ 		return NULL;
+ 	as->urb = usb_alloc_urb(numisoframes, GFP_KERNEL);
+@@ -970,7 +970,7 @@
+ 	if (num_streams_ret && (num_streams < 2 || num_streams > 65536))
+ 		return -EINVAL;
+ 
+-	eps = kmalloc_array(num_eps, sizeof(*eps), GFP_KERNEL);
++	eps = kmalloc_objs(*eps, num_eps);
+ 	if (!eps)
+ 		return -ENOMEM;
+ 
+@@ -1039,7 +1039,7 @@
+ 	int ret;
+ 
+ 	ret = -ENOMEM;
+-	ps = kzalloc(sizeof(struct usb_dev_state), GFP_KERNEL);
++	ps = kzalloc_obj(struct usb_dev_state);
+ 	if (!ps)
+ 		goto out_free_ps;
+ 
+@@ -1196,7 +1196,7 @@
+ 	urb = usb_alloc_urb(0, GFP_NOIO);
+ 	if (!urb)
+ 		goto done;
+-	dr = kmalloc(sizeof(struct usb_ctrlrequest), GFP_NOIO);
++	dr = kmalloc_obj(struct usb_ctrlrequest, GFP_NOIO);
+ 	if (!dr)
+ 		goto done;
+ 
+@@ -1670,7 +1670,7 @@
+ 		/* min 8 byte setup packet */
+ 		if (uurb->buffer_length < 8)
+ 			return -EINVAL;
+-		dr = kmalloc(sizeof(struct usb_ctrlrequest), GFP_KERNEL);
++		dr = kmalloc_obj(struct usb_ctrlrequest);
+ 		if (!dr)
+ 			return -ENOMEM;
+ 		if (copy_from_user(dr, uurb->buffer, 8)) {
+@@ -1805,9 +1805,8 @@
+ 	as->mem_usage = u;
+ 
+ 	if (num_sgs) {
+-		as->urb->sg = kmalloc_array(num_sgs,
+-					    sizeof(struct scatterlist),
+-					    GFP_KERNEL | __GFP_NOWARN);
++		as->urb->sg = kmalloc_objs(struct scatterlist, num_sgs,
++					   GFP_KERNEL | __GFP_NOWARN);
+ 		if (!as->urb->sg) {
+ 			ret = -ENOMEM;
+ 			goto error;
+@@ -2330,6 +2329,13 @@
+ 	if (!connected(ps))
+ 		return -ENODEV;
+ 
++	if (ps->dev->state != USB_STATE_CONFIGURED)
++		return -EHOSTUNREACH;
++
++	intf = usb_ifnum_to_if(ps->dev, ctl->ifno);
++	if (!intf)
++		return -EINVAL;
++
+ 	/* alloc buffer */
+ 	size = _IOC_SIZE(ctl->ioctl_code);
+ 	if (size > 0) {
+@@ -2346,11 +2352,7 @@
+ 		}
+ 	}
+ 
+-	if (ps->dev->state != USB_STATE_CONFIGURED)
+-		retval = -EHOSTUNREACH;
+-	else if (!(intf = usb_ifnum_to_if(ps->dev, ctl->ifno)))
+-		retval = -EINVAL;
+-	else switch (ctl->ioctl_code) {
++	switch (ctl->ioctl_code) {
+ 
+ 	/* disconnect kernel driver from interface */
+ 	case USBDEVFS_DISCONNECT:
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/driver.c linux-7.3.7/drivers/usb/core/driver.c
+--- linux-6.18.64/drivers/usb/core/driver.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/driver.c	2026-11-30 11:56:47.000000000 +0000
+@@ -57,7 +57,7 @@
+ 	if (fields < 2)
+ 		return -EINVAL;
+ 
+-	dynid = kzalloc(sizeof(*dynid), GFP_KERNEL);
++	dynid = kzalloc_obj(*dynid);
+ 	if (!dynid)
+ 		return -ENOMEM;
+ 
+@@ -410,7 +410,6 @@
+ 	return error;
+ 
+  err:
+-	usb_set_intfdata(intf, NULL);
+ 	intf->needs_remote_wakeup = 0;
+ 	intf->condition = USB_INTERFACE_UNBOUND;
+ 
+@@ -497,7 +496,6 @@
+ 	} else {
+ 		intf->needs_altsetting0 = 1;
+ 	}
+-	usb_set_intfdata(intf, NULL);
+ 
+ 	intf->condition = USB_INTERFACE_UNBOUND;
+ 	intf->needs_remote_wakeup = 0;
+@@ -644,6 +642,7 @@
+ 	} else {
+ 		device_lock(dev);
+ 		usb_unbind_interface(dev);
++		dev_set_drvdata(dev, NULL);
+ 		dev->driver = NULL;
+ 		device_unlock(dev);
+ 	}
+@@ -1819,13 +1818,11 @@
+ void usb_autopm_put_interface_async(struct usb_interface *intf)
+ {
+ 	struct usb_device	*udev = interface_to_usbdev(intf);
+-	int			status;
+ 
+ 	usb_mark_last_busy(udev);
+-	status = pm_runtime_put(&intf->dev);
+-	dev_vdbg(&intf->dev, "%s: cnt %d -> %d\n",
+-			__func__, atomic_read(&intf->dev.power.usage_count),
+-			status);
++	pm_runtime_put(&intf->dev);
++	dev_vdbg(&intf->dev, "%s: cnt %d\n",
++			__func__, atomic_read(&intf->dev.power.usage_count));
+ }
+ EXPORT_SYMBOL_GPL(usb_autopm_put_interface_async);
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/endpoint.c linux-7.3.7/drivers/usb/core/endpoint.c
+--- linux-6.18.64/drivers/usb/core/endpoint.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/endpoint.c	2026-11-30 11:56:47.000000000 +0000
+@@ -26,14 +26,6 @@
+ #define to_ep_device(_dev) \
+ 	container_of(_dev, struct ep_device, dev)
+ 
+-struct ep_attribute {
+-	struct attribute attr;
+-	ssize_t (*show)(struct usb_device *,
+-			struct usb_endpoint_descriptor *, char *);
+-};
+-#define to_ep_attribute(_attr) \
+-	container_of(_attr, struct ep_attribute, attr)
+-
+ #define usb_ep_attr(field, format_string)			\
+ static ssize_t field##_show(struct device *dev,			\
+ 			       struct device_attribute *attr,	\
+@@ -154,7 +146,7 @@
+ 	struct ep_device *ep_dev;
+ 	int retval;
+ 
+-	ep_dev = kzalloc(sizeof(*ep_dev), GFP_KERNEL);
++	ep_dev = kzalloc_obj(*ep_dev);
+ 	if (!ep_dev) {
+ 		retval = -ENOMEM;
+ 		goto exit;
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/hcd.c linux-7.3.7/drivers/usb/core/hcd.c
+--- linux-6.18.64/drivers/usb/core/hcd.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/hcd.c	2026-11-30 11:56:47.000000000 +0000
+@@ -77,10 +77,6 @@
+ 
+ /*-------------------------------------------------------------------------*/
+ 
+-/* Keep track of which host controller drivers are loaded */
+-unsigned long usb_hcds_loaded;
+-EXPORT_SYMBOL_GPL(usb_hcds_loaded);
+-
+ /* host controllers we manage */
+ DEFINE_IDR (usb_bus_idr);
+ EXPORT_SYMBOL_GPL (usb_bus_idr);
+@@ -2197,7 +2193,7 @@
+ 	if (!buf)
+ 		return -ENOMEM;
+ 
+-	dr = kmalloc(sizeof(struct usb_ctrlrequest), GFP_KERNEL);
++	dr = kmalloc_obj(struct usb_ctrlrequest);
+ 	if (!dr) {
+ 		kfree(buf);
+ 		return -ENOMEM;
+@@ -2407,7 +2403,7 @@
+ 	if (hcd->rh_registered) {
+ 		pm_wakeup_event(&hcd->self.root_hub->dev, 0);
+ 		set_bit(HCD_FLAG_WAKEUP_PENDING, &hcd->flags);
+-		queue_work(pm_wq, &hcd->wakeup_work);
++		queue_work(system_freezable_wq, &hcd->wakeup_work);
+ 	}
+ 	spin_unlock_irqrestore (&hcd_root_hub_lock, flags);
+ }
+@@ -2571,16 +2567,14 @@
+ 	if (!hcd)
+ 		return NULL;
+ 	if (primary_hcd == NULL) {
+-		hcd->address0_mutex = kmalloc(sizeof(*hcd->address0_mutex),
+-				GFP_KERNEL);
++		hcd->address0_mutex = kmalloc_obj(*hcd->address0_mutex);
+ 		if (!hcd->address0_mutex) {
+ 			kfree(hcd);
+ 			dev_dbg(dev, "hcd address0 mutex alloc failed\n");
+ 			return NULL;
+ 		}
+ 		mutex_init(hcd->address0_mutex);
+-		hcd->bandwidth_mutex = kmalloc(sizeof(*hcd->bandwidth_mutex),
+-				GFP_KERNEL);
++		hcd->bandwidth_mutex = kmalloc_obj(*hcd->bandwidth_mutex);
+ 		if (!hcd->bandwidth_mutex) {
+ 			kfree(hcd->address0_mutex);
+ 			kfree(hcd);
+@@ -2696,18 +2690,18 @@
+ 	kfree(hcd);
+ }
+ 
+-struct usb_hcd *usb_get_hcd (struct usb_hcd *hcd)
++struct usb_hcd *usb_get_hcd(struct usb_hcd *hcd)
+ {
+ 	if (hcd)
+-		kref_get (&hcd->kref);
++		kref_get(&hcd->kref);
+ 	return hcd;
+ }
+ EXPORT_SYMBOL_GPL(usb_get_hcd);
+ 
+-void usb_put_hcd (struct usb_hcd *hcd)
++void usb_put_hcd(struct usb_hcd *hcd)
+ {
+ 	if (hcd)
+-		kref_put (&hcd->kref, hcd_release);
++		kref_put(&hcd->kref, hcd_release);
+ }
+ EXPORT_SYMBOL_GPL(usb_put_hcd);
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/hub.c linux-7.3.7/drivers/usb/core/hub.c
+--- linux-6.18.64/drivers/usb/core/hub.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/hub.c	2026-11-30 11:56:47.000000000 +0000
+@@ -28,6 +28,7 @@
+ #include <linux/usb/otg.h>
+ #include <linux/usb/quirks.h>
+ #include <linux/workqueue.h>
++#include <linux/minmax.h>
+ #include <linux/mutex.h>
+ #include <linux/random.h>
+ #include <linux/pm_qos.h>
+@@ -40,6 +41,7 @@
+ #include "hub.h"
+ #include "phy.h"
+ #include "otg_productlist.h"
++#include "trace.h"
+ 
+ #define USB_VENDOR_GENESYS_LOGIC		0x05e3
+ #define USB_VENDOR_SMSC				0x0424
+@@ -280,10 +282,7 @@
+ 	 * device and the parent hub into U0.  The exit latency is the bigger of
+ 	 * the device exit latency or the hub exit latency.
+ 	 */
+-	if (udev_exit_latency > hub_exit_latency)
+-		first_link_pel = udev_exit_latency * 1000;
+-	else
+-		first_link_pel = hub_exit_latency * 1000;
++	first_link_pel = max(udev_exit_latency, hub_exit_latency) * 1000;
+ 
+ 	/*
+ 	 * When the hub starts to receive the LFPS, there is a slight delay for
+@@ -297,10 +296,7 @@
+ 	 * According to figure C-7 in the USB 3.0 spec, the PEL for this device
+ 	 * is the greater of the two exit latencies.
+ 	 */
+-	if (first_link_pel > hub_pel)
+-		udev_lpm_params->pel = first_link_pel;
+-	else
+-		udev_lpm_params->pel = hub_pel;
++	udev_lpm_params->pel = max(first_link_pel, hub_pel);
+ }
+ 
+ /*
+@@ -630,11 +626,11 @@
+ 	mutex_lock(&hub->status_mutex);
+ 	ret = get_port_status(hub->hdev, port1, &hub->status->port, type, len);
+ 	if (ret < len) {
+-		if (ret != -ENODEV)
+-			dev_err(hub->intfdev,
+-				"%s failed (err = %d)\n", __func__, ret);
+ 		if (ret >= 0)
+ 			ret = -EIO;
++		if (ret != -ENODEV)
++			dev_dbg(hub->intfdev,
++				"get_port_status failed: err = %d\n", ret);
+ 	} else {
+ 		*status = le16_to_cpu(hub->status->port.wPortStatus);
+ 		*change = le16_to_cpu(hub->status->port.wPortChange);
+@@ -939,7 +935,7 @@
+ 	 * since each TT has "at least two" buffers that can need it (and
+ 	 * there can be many TTs per hub).  even if they're uncommon.
+ 	 */
+-	clear = kmalloc(sizeof *clear, GFP_ATOMIC);
++	clear = kmalloc_obj(*clear, GFP_ATOMIC);
+ 	if (clear == NULL) {
+ 		dev_err(&udev->dev, "can't save CLEAR_TT_BUFFER state\n");
+ 		/* FIXME recover somehow ... RESET_TT? */
+@@ -1002,11 +998,11 @@
+ 	mutex_lock(&hub->status_mutex);
+ 	ret = get_hub_status(hub->hdev, &hub->status->hub);
+ 	if (ret < (int)sizeof(hub->status->hub)) {
+-		if (ret != -ENODEV)
+-			dev_err(hub->intfdev,
+-				"%s failed (err = %d)\n", __func__, ret);
+ 		if (ret >= 0)
+ 			ret = -EIO;
++		if (ret != -ENODEV)
++			dev_dbg(hub->intfdev,
++				"get_hub_status failed: err = %d\n", ret);
+ 	} else {
+ 		*status = le16_to_cpu(hub->status->hub.wHubStatus);
+ 		*change = le16_to_cpu(hub->status->hub.wHubChange);
+@@ -1475,20 +1471,20 @@
+ 	unsigned full_load;
+ 	unsigned maxchild;
+ 
+-	hub->buffer = kmalloc(sizeof(*hub->buffer), GFP_KERNEL);
++	hub->buffer = kmalloc_obj(*hub->buffer);
+ 	if (!hub->buffer) {
+ 		ret = -ENOMEM;
+ 		goto fail;
+ 	}
+ 
+-	hub->status = kmalloc(sizeof(*hub->status), GFP_KERNEL);
++	hub->status = kmalloc_obj(*hub->status);
+ 	if (!hub->status) {
+ 		ret = -ENOMEM;
+ 		goto fail;
+ 	}
+ 	mutex_init(&hub->status_mutex);
+ 
+-	hub->descriptor = kzalloc(sizeof(*hub->descriptor), GFP_KERNEL);
++	hub->descriptor = kzalloc_obj(*hub->descriptor);
+ 	if (!hub->descriptor) {
+ 		ret = -ENOMEM;
+ 		goto fail;
+@@ -1536,7 +1532,7 @@
+ 	dev_info(hub_dev, "%d port%s detected\n", maxchild,
+ 			str_plural(maxchild));
+ 
+-	hub->ports = kcalloc(maxchild, sizeof(struct usb_port *), GFP_KERNEL);
++	hub->ports = kzalloc_objs(struct usb_port *, maxchild);
+ 	if (!hub->ports) {
+ 		ret = -ENOMEM;
+ 		goto fail;
+@@ -1972,7 +1968,7 @@
+ 	/* We found a hub */
+ 	dev_info(&intf->dev, "USB hub found\n");
+ 
+-	hub = kzalloc(sizeof(*hub), GFP_KERNEL);
++	hub = kzalloc_obj(*hub);
+ 	if (!hub)
+ 		return -ENOMEM;
+ 
+@@ -2157,6 +2153,21 @@
+ 	}
+ }
+ 
++static void update_usb_device_state(struct usb_device *udev,
++				    enum usb_device_state new_state)
++{
++	if (udev->state == USB_STATE_SUSPENDED &&
++	    new_state != USB_STATE_SUSPENDED)
++		udev->active_duration -= jiffies;
++	else if (new_state == USB_STATE_SUSPENDED &&
++		 udev->state != USB_STATE_SUSPENDED)
++		udev->active_duration += jiffies;
++
++	udev->state = new_state;
++	update_port_device_state(udev);
++	trace_usb_set_device_state(udev);
++}
++
+ static void recursively_mark_NOTATTACHED(struct usb_device *udev)
+ {
+ 	struct usb_hub *hub = usb_hub_to_struct_hub(udev);
+@@ -2166,10 +2177,7 @@
+ 		if (hub->ports[i]->child)
+ 			recursively_mark_NOTATTACHED(hub->ports[i]->child);
+ 	}
+-	if (udev->state == USB_STATE_SUSPENDED)
+-		udev->active_duration -= jiffies;
+-	udev->state = USB_STATE_NOTATTACHED;
+-	update_port_device_state(udev);
++	update_usb_device_state(udev, USB_STATE_NOTATTACHED);
+ }
+ 
+ /**
+@@ -2219,14 +2227,7 @@
+ 			else
+ 				wakeup = 0;
+ 		}
+-		if (udev->state == USB_STATE_SUSPENDED &&
+-			new_state != USB_STATE_SUSPENDED)
+-			udev->active_duration -= jiffies;
+-		else if (new_state == USB_STATE_SUSPENDED &&
+-				udev->state != USB_STATE_SUSPENDED)
+-			udev->active_duration += jiffies;
+-		udev->state = new_state;
+-		update_port_device_state(udev);
++		update_usb_device_state(udev, new_state);
+ 	} else
+ 		recursively_mark_NOTATTACHED(udev);
+ 	spin_unlock_irqrestore(&device_state_lock, flags);
+@@ -2410,7 +2411,7 @@
+ 	dev_info(&udev->dev, "%s: %s\n", id, string);
+ }
+ 
+-static void announce_device(struct usb_device *udev)
++static void announce_device_ids(struct usb_device *udev)
+ {
+ 	u16 bcdDevice = le16_to_cpu(udev->descriptor.bcdDevice);
+ 
+@@ -2419,6 +2420,10 @@
+ 		le16_to_cpu(udev->descriptor.idVendor),
+ 		le16_to_cpu(udev->descriptor.idProduct),
+ 		bcdDevice >> 8, bcdDevice & 0xff);
++}
++
++static void announce_device_strings(struct usb_device *udev)
++{
+ 	dev_info(&udev->dev,
+ 		"New USB device strings: Mfr=%d, Product=%d, SerialNumber=%d\n",
+ 		udev->descriptor.iManufacturer,
+@@ -2429,7 +2434,8 @@
+ 	show_string(udev, "SerialNumber", udev->serial);
+ }
+ #else
+-static inline void announce_device(struct usb_device *udev) { }
++static inline void announce_device_ids(struct usb_device *udev) { }
++static inline void announce_device_strings(struct usb_device *udev) { }
+ #endif
+ 
+ 
+@@ -2660,6 +2666,9 @@
+ 		device_init_wakeup(&udev->dev, 0);
+ 	}
+ 
++	/* Announce the device identity */
++	announce_device_ids(udev);
++
+ 	/* Tell the runtime-PM framework the device is active */
+ 	pm_runtime_set_active(&udev->dev);
+ 	pm_runtime_get_noresume(&udev->dev);
+@@ -2681,8 +2690,8 @@
+ 	udev->dev.devt = MKDEV(USB_DEVICE_MAJOR,
+ 			(((udev->bus->busnum-1) * 128) + (udev->devnum-1)));
+ 
+-	/* Tell the world! */
+-	announce_device(udev);
++	/* Announce the device's product, manufacturer and serial number */
++	announce_device_strings(udev);
+ 
+ 	if (udev->serial)
+ 		add_device_randomness(udev->serial, strlen(udev->serial));
+@@ -3157,7 +3166,7 @@
+ 		delay = HUB_LONG_RESET_TIME;
+ 	}
+ 
+-	dev_err(&port_dev->dev, "Cannot enable. Maybe the USB cable is bad?\n");
++	dev_err_ratelimited(&port_dev->dev, "Cannot enable. Maybe the USB cable is bad?\n");
+ 
+ done:
+ 	if (status == 0) {
+@@ -4151,7 +4160,7 @@
+ 	 * which may be initiated by an error path of a mass storage driver.
+ 	 * Therefore, use GFP_NOIO.
+ 	 */
+-	sel_values = kmalloc(sizeof *(sel_values), GFP_NOIO);
++	sel_values = kmalloc_obj(*(sel_values), GFP_NOIO);
+ 	if (!sel_values)
+ 		return -ENOMEM;
+ 
+@@ -5245,7 +5254,7 @@
+ 	if (udev->quirks & USB_QUIRK_DEVICE_QUALIFIER)
+ 		return;
+ 
+-	qual = kmalloc(sizeof *qual, GFP_KERNEL);
++	qual = kmalloc_obj(*qual);
+ 	if (qual == NULL)
+ 		return;
+ 
+@@ -6087,7 +6096,7 @@
+ 	 * device was gone before the EHCI controller had handed its port
+ 	 * over to the companion full-speed controller.
+ 	 */
+-	hub_wq = alloc_workqueue("usb_hub_wq", WQ_FREEZABLE, 0);
++	hub_wq = alloc_workqueue("usb_hub_wq", WQ_FREEZABLE | WQ_PERCPU, 0);
+ 	if (hub_wq)
+ 		return 0;
+ 
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/ledtrig-usbport.c linux-7.3.7/drivers/usb/core/ledtrig-usbport.c
+--- linux-6.18.64/drivers/usb/core/ledtrig-usbport.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/ledtrig-usbport.c	2026-11-30 11:56:47.000000000 +0000
+@@ -190,7 +190,7 @@
+ 	size_t len;
+ 	int err;
+ 
+-	port = kzalloc(sizeof(*port), GFP_KERNEL);
++	port = kzalloc_obj(*port);
+ 	if (!port) {
+ 		err = -ENOMEM;
+ 		goto err_out;
+@@ -305,7 +305,7 @@
+ 	struct usbport_trig_data *usbport_data;
+ 	int err;
+ 
+-	usbport_data = kzalloc(sizeof(*usbport_data), GFP_KERNEL);
++	usbport_data = kzalloc_obj(*usbport_data);
+ 	if (!usbport_data)
+ 		return -ENOMEM;
+ 	usbport_data->led_cdev = led_cdev;
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/message.c linux-7.3.7/drivers/usb/core/message.c
+--- linux-6.18.64/drivers/usb/core/message.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/message.c	2026-11-30 11:56:47.000000000 +0000
+@@ -154,7 +154,7 @@
+ 	struct usb_ctrlrequest *dr;
+ 	int ret;
+ 
+-	dr = kmalloc(sizeof(struct usb_ctrlrequest), GFP_NOIO);
++	dr = kmalloc_obj(struct usb_ctrlrequest, GFP_NOIO);
+ 	if (!dr)
+ 		return -ENOMEM;
+ 
+@@ -584,7 +584,7 @@
+ 	}
+ 
+ 	/* initialize all the urbs we'll use */
+-	io->urbs = kmalloc_array(io->entries, sizeof(*io->urbs), mem_flags);
++	io->urbs = kmalloc_objs(*io->urbs, io->entries, mem_flags);
+ 	if (!io->urbs)
+ 		goto nomem;
+ 
+@@ -1063,7 +1063,7 @@
+ }
+ EXPORT_SYMBOL_GPL(usb_string);
+ 
+-/* one UTF-8-encoded 16-bit character has at most three bytes */
++/* one 16-bit character, when UTF-8-encoded, has at most three bytes */
+ #define MAX_USB_STRING_SIZE (127 * 3 + 1)
+ 
+ /**
+@@ -1084,16 +1084,18 @@
+ 		return NULL;
+ 
+ 	buf = kmalloc(MAX_USB_STRING_SIZE, GFP_NOIO);
+-	if (buf) {
+-		len = usb_string(udev, index, buf, MAX_USB_STRING_SIZE);
+-		if (len > 0) {
+-			smallbuf = kmalloc(++len, GFP_NOIO);
+-			if (!smallbuf)
+-				return buf;
+-			memcpy(smallbuf, buf, len);
+-		}
++	if (!buf)
++		return NULL;
++
++	len = usb_string(udev, index, buf, MAX_USB_STRING_SIZE);
++	if (len <= 0) {
+ 		kfree(buf);
++		return NULL;
+ 	}
++
++	smallbuf = krealloc(buf, len + 1, GFP_NOIO);
++	if (unlikely(!smallbuf))
++		return buf;
+ 	return smallbuf;
+ }
+ EXPORT_SYMBOL_GPL(usb_cache_string);
+@@ -1116,7 +1118,7 @@
+ 	struct usb_device_descriptor *desc;
+ 	int ret;
+ 
+-	desc = kmalloc(sizeof(*desc), GFP_NOIO);
++	desc = kmalloc_obj(*desc, GFP_NOIO);
+ 	if (!desc)
+ 		return ERR_PTR(-ENOMEM);
+ 
+@@ -2093,15 +2095,13 @@
+ 	n = nintf = 0;
+ 	if (cp) {
+ 		nintf = cp->desc.bNumInterfaces;
+-		new_interfaces = kmalloc_array(nintf, sizeof(*new_interfaces),
+-					       GFP_NOIO);
++		new_interfaces = kmalloc_objs(*new_interfaces, nintf, GFP_NOIO);
+ 		if (!new_interfaces)
+ 			return -ENOMEM;
+ 
+ 		for (; n < nintf; ++n) {
+-			new_interfaces[n] = kzalloc(
+-					sizeof(struct usb_interface),
+-					GFP_NOIO);
++			new_interfaces[n] = kzalloc_obj(struct usb_interface,
++							GFP_NOIO);
+ 			if (!new_interfaces[n]) {
+ 				ret = -ENOMEM;
+ free_interfaces:
+@@ -2354,7 +2354,7 @@
+ {
+ 	struct set_config_request *req;
+ 
+-	req = kmalloc(sizeof(*req), GFP_KERNEL);
++	req = kmalloc_obj(*req);
+ 	if (!req)
+ 		return -ENOMEM;
+ 	req->udev = udev;
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/of.c linux-7.3.7/drivers/usb/core/of.c
+--- linux-6.18.64/drivers/usb/core/of.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/of.c	2026-11-30 11:56:47.000000000 +0000
+@@ -79,17 +79,13 @@
+ static bool usb_of_has_devices_or_graph(const struct usb_device *hub)
+ {
+ 	const struct device_node *np = hub->dev.of_node;
+-	struct device_node *child;
+ 
+ 	if (of_graph_is_present(np))
+ 		return true;
+ 
+-	for_each_child_of_node(np, child) {
+-		if (of_property_present(child, "reg")) {
+-			of_node_put(child);
++	for_each_child_of_node_scoped(np, child)
++		if (of_property_present(child, "reg"))
+ 			return true;
+-		}
+-	}
+ 
+ 	return false;
+ }
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/port.c linux-7.3.7/drivers/usb/core/port.c
+--- linux-6.18.64/drivers/usb/core/port.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/port.c	2026-11-30 11:56:47.000000000 +0000
+@@ -21,6 +21,20 @@
+ 
+ static const struct attribute_group *port_dev_group[];
+ 
++static bool usb_port_allow_power_off(struct usb_device *hdev,
++				     struct usb_hub *hub,
++				     struct usb_port *port_dev)
++{
++	if (hub_is_port_power_switchable(hub))
++		return true;
++
++	if (!IS_ENABLED(CONFIG_ACPI))
++		return false;
++
++	return port_dev->connect_type == USB_PORT_CONNECT_TYPE_HARD_WIRED &&
++	       usb_acpi_power_manageable(hdev, port_dev->portnum - 1);
++}
++
+ static ssize_t early_stop_show(struct device *dev,
+ 			    struct device_attribute *attr, char *buf)
+ {
+@@ -742,11 +756,11 @@
+ 	struct usb_device *hdev = hub->hdev;
+ 	int retval;
+ 
+-	port_dev = kzalloc(sizeof(*port_dev), GFP_KERNEL);
++	port_dev = kzalloc_obj(*port_dev);
+ 	if (!port_dev)
+ 		return -ENOMEM;
+ 
+-	port_dev->req = kzalloc(sizeof(*(port_dev->req)), GFP_KERNEL);
++	port_dev->req = kzalloc_obj(*(port_dev->req));
+ 	if (!port_dev->req) {
+ 		kfree(port_dev);
+ 		return -ENOMEM;
+@@ -808,10 +822,10 @@
+ 	device_enable_async_suspend(&port_dev->dev);
+ 
+ 	/*
+-	 * Keep hidden the ability to enable port-poweroff if the hub
+-	 * does not support power switching.
++	 * Keep hidden the ability to enable port-poweroff if neither the
++	 * USB hub nor platform firmware can manage downstream port power.
+ 	 */
+-	if (!hub_is_port_power_switchable(hub))
++	if (!usb_port_allow_power_off(hdev, hub, port_dev))
+ 		return 0;
+ 
+ 	/* Attempt to let userspace take over the policy. */
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/quirks.c linux-7.3.7/drivers/usb/core/quirks.c
+--- linux-6.18.64/drivers/usb/core/quirks.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/quirks.c	2026-11-30 11:56:47.000000000 +0000
+@@ -61,8 +61,7 @@
+ 		quirk_list = NULL;
+ 	}
+ 
+-	quirk_list = kcalloc(quirk_count, sizeof(struct quirk_entry),
+-			     GFP_KERNEL);
++	quirk_list = kzalloc_objs(struct quirk_entry, quirk_count);
+ 	if (!quirk_list) {
+ 		quirk_count = 0;
+ 		mutex_unlock(&quirk_mutex);
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/trace.c linux-7.3.7/drivers/usb/core/trace.c
+--- linux-6.18.64/drivers/usb/core/trace.c	1970-01-01 00:00:00.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/trace.c	2026-11-30 11:56:47.000000000 +0000
+@@ -0,0 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2025 Google LLC
++ */
++#define CREATE_TRACE_POINTS
++#include "trace.h"
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/trace.h linux-7.3.7/drivers/usb/core/trace.h
+--- linux-6.18.64/drivers/usb/core/trace.h	1970-01-01 00:00:00.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/trace.h	2026-11-30 11:56:47.000000000 +0000
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (C) 2025 Google LLC
++ */
++#undef TRACE_SYSTEM
++#define TRACE_SYSTEM usbcore
++
++#if !defined(_USB_CORE_TRACE_H) || defined(TRACE_HEADER_MULTI_READ)
++#define _USB_CORE_TRACE_H
++
++#include <linux/types.h>
++#include <linux/tracepoint.h>
++#include <linux/usb.h>
++
++DECLARE_EVENT_CLASS(usb_core_log_usb_device,
++	TP_PROTO(struct usb_device *udev),
++	TP_ARGS(udev),
++	TP_STRUCT__entry(
++		__string(name, dev_name(&udev->dev))
++		__field(enum usb_device_speed, speed)
++		__field(enum usb_device_state, state)
++		__field(unsigned short, bus_mA)
++		__field(unsigned, authorized)
++	),
++	TP_fast_assign(
++		__assign_str(name);
++		__entry->speed = udev->speed;
++		__entry->state = udev->state;
++		__entry->bus_mA = udev->bus_mA;
++		__entry->authorized = udev->authorized;
++	),
++	TP_printk("usb %s speed %s state %s %dmA [%s]",
++		__get_str(name),
++		usb_speed_string(__entry->speed),
++		usb_state_string(__entry->state),
++		__entry->bus_mA,
++		__entry->authorized ? "authorized" : "unauthorized")
++);
++
++DEFINE_EVENT(usb_core_log_usb_device, usb_set_device_state,
++	TP_PROTO(struct usb_device *udev),
++	TP_ARGS(udev)
++);
++
++DEFINE_EVENT(usb_core_log_usb_device, usb_alloc_dev,
++	TP_PROTO(struct usb_device *udev),
++	TP_ARGS(udev)
++);
++
++
++#endif /* _USB_CORE_TRACE_H */
++
++/* this part has to be here */
++
++#undef TRACE_INCLUDE_PATH
++#define TRACE_INCLUDE_PATH .
++
++#undef TRACE_INCLUDE_FILE
++#define TRACE_INCLUDE_FILE trace
++
++#include <trace/define_trace.h>
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/urb.c linux-7.3.7/drivers/usb/core/urb.c
+--- linux-6.18.64/drivers/usb/core/urb.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/urb.c	2026-11-30 11:56:47.000000000 +0000
+@@ -72,8 +72,7 @@
+ {
+ 	struct urb *urb;
+ 
+-	urb = kmalloc(struct_size(urb, iso_frame_desc, iso_packets),
+-		      mem_flags);
++	urb = kmalloc_flex(*urb, iso_frame_desc, iso_packets, mem_flags);
+ 	if (!urb)
+ 		return NULL;
+ 	usb_init_urb(urb);
+diff -ruN '--exclude=*.o' '--exclude=*.cmd' linux-6.18.64/drivers/usb/core/usb.c linux-7.3.7/drivers/usb/core/usb.c
+--- linux-6.18.64/drivers/usb/core/usb.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/core/usb.c	2026-11-30 11:56:47.000000000 +0000
+@@ -46,6 +46,7 @@
+ #include <linux/dma-mapping.h>
+ 
+ #include "hub.h"
++#include "trace.h"
+ 
+ const char *usbcore_name = "usbcore";
+ 
+@@ -647,7 +648,7 @@
+ 	struct usb_hcd *usb_hcd = bus_to_hcd(bus);
+ 	unsigned raw_port = port1;
+ 
+-	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
++	dev = kzalloc_obj(*dev);
+ 	if (!dev)
+ 		return NULL;
+ 
+@@ -747,6 +748,7 @@
+ #endif
+ 
+ 	dev->authorized = usb_dev_authorized(dev, usb_hcd);
++	trace_usb_alloc_dev(dev);
+ 	return dev;
+ }
+ EXPORT_SYMBOL_GPL(usb_alloc_dev);

@@ -1,0 +1,12 @@
+xhci-mtk            134 diff lines,    0 files changed
+xhci-core          3659 diff lines,    0 files changed
+mtu3                233 diff lines,    6 files changed
+tphy                 57 diff lines,    0 files changed
+usb-core           1012 diff lines,   17 files changed
+uas-storage         128 diff lines,    0 files changed
+pmdomain           3841 diff lines,   10 files changed
+clk-mt7622           10 diff lines,    0 files changed
+dts-mt7622           23 diff lines,    0 files changed
+regulator           750 diff lines,    0 files changed
+dt-bindings          52 diff lines,    0 files changed
+pm-runtime          155 diff lines,    0 files changed

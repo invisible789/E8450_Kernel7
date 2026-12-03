@@ -1,0 +1,57 @@
+--- linux-6.18.64/drivers/phy/mediatek/phy-mtk-tphy.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/phy/mediatek/phy-mtk-tphy.c	2026-11-30 11:56:47.000000000 +0000
+@@ -276,14 +276,14 @@
+ };
+ 
+ /**
+- * mtk_phy_pdata - SoC specific platform data
++ * struct mtk_phy_pdata - SoC specific platform data
+  * @avoid_rx_sen_degradation: Avoid TX Sensitivity level degradation (MT6795/8173 only)
+  * @sw_pll_48m_to_26m:        Workaround for V3 IP (MT8195) - switch the 48MHz PLL from
+  *                            fractional mode to integer to output 26MHz for U2PHY
+  * @sw_efuse_supported:       Switches off eFuse auto-load from PHY and applies values
+  *                            read from different nvmem (usually different eFuse array)
+  *                            that is pointed at in the device tree node for this PHY
+- * @slew_ref_clk_mhz:         Default reference clock (in MHz) for slew rate calibration
++ * @slew_ref_clock_mhz:         Default reference clock (in MHz) for slew rate calibration
+  * @slew_rate_coefficient:    Coefficient for slew rate calibration
+  * @version:                  PHY IP Version
+  */
+--- linux-6.18.64/drivers/phy/mediatek/phy-mtk-xsphy.c	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/phy/mediatek/phy-mtk-xsphy.c	2026-11-30 11:56:47.000000000 +0000
+@@ -112,10 +112,10 @@
+ struct mtk_xsphy {
+ 	struct device *dev;
+ 	void __iomem *glb_base;	/* only shared u3 sif */
+-	struct xsphy_instance **phys;
+-	int nphys;
+ 	int src_ref_clk; /* MHZ, reference clock for slew rate calibrate */
+ 	int src_coef;    /* coefficient for slew rate calibrate */
++	int nphys;
++	struct xsphy_instance *phys[] __counted_by(nphys);
+ };
+ 
+ static void u2_phy_slew_rate_calibrate(struct mtk_xsphy *xsphy,
+@@ -515,18 +515,15 @@
+ 	struct resource *glb_res;
+ 	struct mtk_xsphy *xsphy;
+ 	struct resource res;
++	size_t nphys;
+ 	int port;
+ 
+-	xsphy = devm_kzalloc(dev, sizeof(*xsphy), GFP_KERNEL);
++	nphys = of_get_child_count(np);
++	xsphy = devm_kzalloc(dev, struct_size(xsphy, phys, nphys), GFP_KERNEL);
+ 	if (!xsphy)
+ 		return -ENOMEM;
+ 
+-	xsphy->nphys = of_get_child_count(np);
+-	xsphy->phys = devm_kcalloc(dev, xsphy->nphys,
+-				       sizeof(*xsphy->phys), GFP_KERNEL);
+-	if (!xsphy->phys)
+-		return -ENOMEM;
+-
++	xsphy->nphys = nphys;
+ 	xsphy->dev = dev;
+ 	platform_set_drvdata(pdev, xsphy);
+ 

@@ -1,0 +1,7 @@
+402:	mtk->uwk_en = of_property_read_bool(dn, "wakeup-source");
+556:	mtk->lpm_support = of_property_read_bool(node, "usb3-lpm-capable");
+557:	mtk->u2_lpm_disable = of_property_read_bool(node, "usb2-lpm-disable");
+559:	of_property_read_u32(node, "mediatek,u3p-dis-msk",
+561:	of_property_read_u32(node, "mediatek,u2p-dis-msk",
+564:	of_property_read_u32(node, "rx-fifo-depth", &mtk->rxfifo_depth);
+637:	device_property_read_u32(dev, "imod-interval-ns", &xhci->imod_interval);
