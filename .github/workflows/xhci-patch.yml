@@ -72,12 +72,13 @@ jobs:
           N="linux-${{ inputs.new_version }}"
           rm -rf chk && mkdir -p chk/drivers/usb/host
           cp "$N"/drivers/usb/host/xhci* chk/drivers/usb/host/
-          (cd chk && patch -p1 --no-backup-if-mismatch < ../out/xhci-6.18-core.patch | tail -n 20) | tee -a out/verify.txt
+          (cd chk && patch -p1 -E --no-backup-if-mismatch < ../out/xhci-6.18-core.patch | tail -n 20) | tee -a out/verify.txt
           if diff -r chk/drivers/usb/host w/b/drivers/usb/host >/dev/null; then echo "VERIFY OK: patched 7.3.7 xhci* == 6.18 xhci*" | tee -a out/verify.txt; else echo "VERIFY FAILED"; diff -r chk/drivers/usb/host w/b/drivers/usb/host | head -50; exit 1; fi
           # does anything outside drivers/usb/host include the xhci headers (would also need to match)?
           { echo "== users of xhci headers outside drivers/usb/host in $N:"; grep -rl --include='*.c' --include='*.h' -E '"(\.\./)*(host/)?xhci[a-z-]*\.h"|<linux/usb/xhci' "$N/drivers" "$N/sound" 2>/dev/null | grep -v '^'"$N"'/drivers/usb/host/' | head -20; } | tee -a out/verify.txt
 
       - name: Publish to branch ci-logs-xhci
+        if: always()
         run: |
           echo "xhci ${{ inputs.old_version }}(+856-02/03) core over ${{ inputs.new_version }}  run ${{ github.run_id }}" > out/RUN.txt
           cd out
