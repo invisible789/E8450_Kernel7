@@ -1,0 +1,163 @@
+== applying 856-02-v7.3-xhci-prevent-endpoint-recovery-after-roothub-disconnect.patch to linux-6.18.64
+patching file drivers/usb/host/xhci.h
+patching file drivers/usb/host/xhci-ring.c
+== applying 856-03-v7.3-xhci-avoid-xhc-endpoint-changes-after-disconnect-or-link-error.patch to linux-6.18.64
+patching file drivers/usb/host/xhci.c
+patching file drivers/usb/host/xhci.h
+patching file drivers/usb/host/xhci-ring.c
+== xhci* files only in linux-7.3.7 (patch deletes them):
+> xhci-pci-prom21.c
+== xhci* files only in linux-6.18.64 (patch adds them):
+== drivers/usb/host/Makefile linux-6.18.64 -> linux-7.3.7:
+--- linux-6.18.64/drivers/usb/host/Makefile	2026-11-17 10:11:40.000000000 +0000
++++ linux-7.3.7/drivers/usb/host/Makefile	2026-11-30 11:56:47.000000000 +0000
+@@ -52,7 +52,6 @@
+ 
+ obj-$(CONFIG_USB_OXU210HP_HCD)	+= oxu210hp-hcd.o
+ obj-$(CONFIG_USB_ISP116X_HCD)	+= isp116x-hcd.o
+-obj-$(CONFIG_USB_ISP1362_HCD)	+= isp1362-hcd.o
+ 
+ obj-$(CONFIG_USB_OHCI_HCD)	+= ohci-hcd.o
+ obj-$(CONFIG_USB_OHCI_HCD_PCI)	+= ohci-pci.o
+@@ -72,6 +71,7 @@
+ obj-$(CONFIG_USB_FHCI_HCD)	+= fhci.o
+ obj-$(CONFIG_USB_XHCI_HCD)	+= xhci-hcd.o
+ obj-$(CONFIG_USB_XHCI_PCI)	+= xhci-pci.o
++obj-$(CONFIG_USB_XHCI_PCI_PROM21)	+= xhci-pci-prom21.o
+ obj-$(CONFIG_USB_XHCI_PCI_RENESAS)	+= xhci-pci-renesas.o
+ obj-$(CONFIG_USB_XHCI_PLATFORM) += xhci-plat-hcd.o
+ obj-$(CONFIG_USB_XHCI_HISTB)	+= xhci-histb.o
+== drivers/usb/host/Kconfig xhci-related lines linux-6.18.64 -> linux-7.3.7:
+12,13c12
+< 45:config USB_XHCI_PCI_RENESAS
+< 46:	tristate "Support for additional Renesas xHCI controller with firmware"
+---
+> 45:config USB_XHCI_PCI_PROM21
+15,49c14,52
+< 49:	  Say 'Y' to enable the support for the Renesas xHCI controller with
+< 54:config USB_XHCI_PLATFORM
+< 55:	tristate "Generic xHCI driver for a platform device"
+< 57:	  Adds an xHCI host driver for a generic platform device, which
+< 64:config USB_XHCI_HISTB
+< 65:	tristate "xHCI support for HiSilicon STB SoCs"
+< 66:	depends on USB_XHCI_PLATFORM && (ARCH_HISI || COMPILE_TEST)
+< 68:	  Say 'Y' to enable the support for the xHCI host controller
+< 71:config USB_XHCI_MTK
+< 72:	tristate "xHCI support for MediaTek SoCs"
+< 76:	  Say 'Y' to enable the support for the xHCI host controller
+< 80:config USB_XHCI_MVEBU
+< 81:	tristate "xHCI support for Marvell Armada 375/38x/37xx"
+< 82:	select USB_XHCI_PLATFORM
+< 86:	  Say 'Y' to enable the support for the xHCI host controller
+< 89:config USB_XHCI_RCAR
+< 90:	tristate "xHCI support for Renesas R-Car SoCs"
+< 91:	depends on USB_XHCI_PLATFORM
+< 95:	  Say 'Y' to enable the support for the xHCI host controller
+< 98:config USB_XHCI_RZV2M
+< 99:	bool "xHCI support for Renesas RZ/V2M SoC"
+< 100:	depends on USB_XHCI_RCAR
+< 102:	depends on USB_RZV2M_USB3DRD=y || (USB_RZV2M_USB3DRD=USB_XHCI_RCAR)
+< 104:	  Say 'Y' to enable the support for the xHCI host controller
+< 107:config USB_XHCI_SIDEBAND
+< 108:	bool "xHCI support for sideband"
+< 110:	  Say 'Y' to enable the support for the xHCI sideband capability.
+< 113:	  xHCI USB endpoints directly, allowing CPU to sleep while playing
+< 116:config USB_XHCI_TEGRA
+< 117:	tristate "xHCI support for NVIDIA Tegra SoCs"
+< 122:	  Say 'Y' to enable the support for the xHCI host controller
+< 125:endif # USB_XHCI_HCD
+< 135:	select USB_XHCI_PLATFORM if USB_XHCI_HCD
+< 137:	  Enables support for XHCI, EHCI and OHCI host controllers
+< 142:	  xhci-plat-hcd.ko
+---
+> 48:	default USB_XHCI_PCI if SENSORS_PROM21_XHCI != n
+> 51:config USB_XHCI_PCI_RENESAS
+> 52:	tristate "Support for additional Renesas xHCI controller with firmware"
+> 53:	depends on USB_XHCI_PCI
+> 55:	  Say 'Y' to enable the support for the Renesas xHCI controller with
+> 60:config USB_XHCI_PLATFORM
+> 61:	tristate "Generic xHCI driver for a platform device"
+> 63:	  Adds an xHCI host driver for a generic platform device, which
+> 70:config USB_XHCI_HISTB
+> 71:	tristate "xHCI support for HiSilicon STB SoCs"
+> 72:	depends on USB_XHCI_PLATFORM && (ARCH_HISI || COMPILE_TEST)
+> 74:	  Say 'Y' to enable the support for the xHCI host controller
+> 77:config USB_XHCI_MTK
+> 78:	tristate "xHCI support for MediaTek SoCs"
+> 82:	  Say 'Y' to enable the support for the xHCI host controller
+> 86:config USB_XHCI_MVEBU
+> 87:	tristate "xHCI support for Marvell Armada 375/38x/37xx"
+> 88:	select USB_XHCI_PLATFORM
+> 92:	  Say 'Y' to enable the support for the xHCI host controller
+> 95:config USB_XHCI_RCAR
+> 96:	tristate "xHCI support for Renesas R-Car SoCs"
+> 97:	depends on USB_XHCI_PLATFORM
+> 101:	  Say 'Y' to enable the support for the xHCI host controller
+> 104:config USB_XHCI_RZV2M
+> 105:	bool "xHCI support for Renesas RZ/V2M SoC"
+> 106:	depends on USB_XHCI_RCAR
+> 108:	depends on USB_RZV2M_USB3DRD=y || (USB_RZV2M_USB3DRD=USB_XHCI_RCAR)
+> 110:	  Say 'Y' to enable the support for the xHCI host controller
+> 113:config USB_XHCI_SIDEBAND
+> 114:	bool "xHCI support for sideband"
+> 116:	  Say 'Y' to enable the support for the xHCI sideband capability.
+> 119:	  xHCI USB endpoints directly, allowing CPU to sleep while playing
+> 122:config USB_XHCI_TEGRA
+> 123:	tristate "xHCI support for NVIDIA Tegra SoCs"
+> 128:	  Say 'Y' to enable the support for the xHCI host controller
+> 131:endif # USB_XHCI_HCD
+> 141:	select USB_XHCI_PLATFORM if USB_XHCI_HCD
+> 143:	  Enables support for XHCI, EHCI and OHCI host controllers
+> 148:	  xhci-plat-hcd.ko
+5538 out/xhci-6.18-core.patch
++++ b/drivers/usb/host/xhci-caps.h
++++ b/drivers/usb/host/xhci-dbgcap.c
++++ b/drivers/usb/host/xhci-dbgcap.h
++++ b/drivers/usb/host/xhci-dbgtty.c
++++ b/drivers/usb/host/xhci-debugfs.c
++++ b/drivers/usb/host/xhci-histb.c
++++ b/drivers/usb/host/xhci-hub.c
++++ b/drivers/usb/host/xhci-mem.c
++++ b/drivers/usb/host/xhci-mtk-sch.c
++++ b/drivers/usb/host/xhci-mtk.c
++++ b/drivers/usb/host/xhci-mtk.h
++++ b/drivers/usb/host/xhci-mvebu.c
++++ b/drivers/usb/host/xhci-pci-prom21.c
++++ b/drivers/usb/host/xhci-pci.c
++++ b/drivers/usb/host/xhci-pci.h
++++ b/drivers/usb/host/xhci-plat.c
++++ b/drivers/usb/host/xhci-port.h
++++ b/drivers/usb/host/xhci-rcar.c
++++ b/drivers/usb/host/xhci-ring.c
++++ b/drivers/usb/host/xhci-sideband.c
++++ b/drivers/usb/host/xhci-tegra.c
++++ b/drivers/usb/host/xhci-trace.h
++++ b/drivers/usb/host/xhci.c
++++ b/drivers/usb/host/xhci.h
+patching file drivers/usb/host/xhci-debugfs.c
+patching file drivers/usb/host/xhci-histb.c
+patching file drivers/usb/host/xhci-hub.c
+patching file drivers/usb/host/xhci-mem.c
+patching file drivers/usb/host/xhci-mtk-sch.c
+patching file drivers/usb/host/xhci-mtk.c
+patching file drivers/usb/host/xhci-mtk.h
+patching file drivers/usb/host/xhci-mvebu.c
+patching file drivers/usb/host/xhci-pci-prom21.c
+patching file drivers/usb/host/xhci-pci.c
+patching file drivers/usb/host/xhci-pci.h
+patching file drivers/usb/host/xhci-plat.c
+patching file drivers/usb/host/xhci-port.h
+patching file drivers/usb/host/xhci-rcar.c
+patching file drivers/usb/host/xhci-ring.c
+patching file drivers/usb/host/xhci-sideband.c
+patching file drivers/usb/host/xhci-tegra.c
+patching file drivers/usb/host/xhci-trace.h
+patching file drivers/usb/host/xhci.c
+patching file drivers/usb/host/xhci.h
+VERIFY OK: patched 7.3.7 xhci* == 6.18 xhci*
+== users of xhci headers outside drivers/usb/host in linux-7.3.7:
+linux-7.3.7/drivers/usb/early/xhci-dbc.c
+linux-7.3.7/drivers/usb/cdns3/host.c
+linux-7.3.7/drivers/usb/dwc3/core.c
+linux-7.3.7/drivers/usb/dwc3/host.c
+linux-7.3.7/sound/usb/qcom/qc_audio_offload.c
