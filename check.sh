@@ -51,6 +51,8 @@ kernel_src_checks() {
   chk "spi-mtk-snfi driver (SPI NAND)" test -f "$ksrc/drivers/spi/spi-mtk-snfi.c"
   chk "mediatek PCIe (gen2) driver" test -f "$ksrc/drivers/pci/controller/pcie-mediatek.c"
   chk "RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)" bash -c '! grep -qE "^[[:space:]]*opp-300000000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi" && grep -qE "^[[:space:]]*opp-437500000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi"' _ "$ksrc"
+  chk "xHCI host driver is the 6.18 one (static dev_context_ptrs DCBAA in xhci.h, no ctx_array)" bash -c 'grep -q "dev_context_ptrs\[MAX_HC_SLOTS\]" "$1/drivers/usb/host/xhci.h" && ! grep -q "ctx_array" "$1/drivers/usb/host/xhci.h"' _ "$ksrc"
+  chk "xHCI 6.18 backports kept (EP_DROP_PENDING, 856-02/03) and xhci-mtk uses HCC_MAX_PSA" bash -c 'grep -q EP_DROP_PENDING "$1/drivers/usb/host/xhci.h" && grep -q "HCC_MAX_PSA" "$1/drivers/usb/host/xhci-mtk.c"' _ "$ksrc"
   chk "L2 bridge offload is NOT in this kernel (router build, flow offload stays as in 7.3.7)" bash -c '! grep -q dev_fill_bridge_path "$1/net/core/dev.c"' _ "$ksrc"
   chk "AN8855 DSA driver left out" bash -c '! test -e "$1/drivers/net/dsa/an8855.c"' _ "$ksrc"
 }
@@ -81,6 +83,7 @@ pre)
   chk "mtk-bmt kernel patch (hack-7.3/430)" has_glob 'target/linux/generic/hack-7.3/430-mtk-bmt-support*'
   chk "mac80211 7.3 build fix (wireless_nlevent_flush net namespace)" test -f package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
   chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
+  chk "mediatek xHCI 6.18 core patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-usb-xhci-restore-6.18-core.patch
   chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
   echo "[pre] E8450 profile"
   chk "device profile $DEVICE exists" grep -q "^TARGET_DEVICES += $DEVICE\$" target/linux/mediatek/image/mt7622.mk
