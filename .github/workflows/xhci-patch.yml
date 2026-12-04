@@ -1,0 +1,89 @@
+name: Generate xHCI 6.18 core patch
+
+# Builds one kernel patch that turns the xHCI host driver of Linux 7.3.7 back into the one the E8450 ran on 6.18 (6.18.64 plus the two
+# xhci backports OpenWrt carries for 6.18, 856-02 and 856-03). Needed because the 7.3 xHCI core was heavily refactored and the E8450's
+# xhci-mtk controller dies on the first multi-segment read of a USB disk on 7.3.7. The result is pushed to branch ci-logs-xhci:
+#   xhci-6.18-core.patch   the patch (-p1 against a vanilla 7.3.7 tree, drivers/usb/host/xhci* only)
+#   verify.txt             proof that vanilla 7.3.7 + patch == the 6.18 xhci sources, file lists, Makefile differences
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_version:
+        description: "Kernel whose xHCI driver is restored"
+        default: "6.18.64"
+        type: string
+      new_version:
+        description: "Kernel the patch applies to"
+        default: "7.3.7"
+        type: string
+
+jobs:
+  gen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download kernels and the two OpenWrt 6.18 xhci backports
+        run: |
+          set -e
+          . ./pins.env
+          for v in "${{ inputs.old_version }}" "${{ inputs.new_version }}"; do
+            major=${v%%.*}
+            curl -fsSL --retry 5 -o "linux-$v.tar.xz" "https://cdn.kernel.org/pub/linux/kernel/v${major}.x/linux-$v.tar.xz"
+            tar -xJf "linux-$v.tar.xz"
+          done
+          mkdir bp
+          for f in 856-02-v7.3-xhci-prevent-endpoint-recovery-after-roothub-disconnect.patch \
+                   856-03-v7.3-xhci-avoid-xhc-endpoint-changes-after-disconnect-or-link-error.patch; do
+            curl -fsSL --retry 5 -o "bp/$f" "https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SHA}/target/linux/generic/backport-6.18/$f"
+          done
+          ls -l bp
+
+      - name: Build the patch
+        run: |
+          set -e
+          O="linux-${{ inputs.old_version }}"; N="linux-${{ inputs.new_version }}"
+          mkdir -p out
+          # the 6.18 side as OpenWrt built it: vanilla plus the two xhci backports
+          for p in bp/*.patch; do
+            echo "== applying $(basename "$p") to $O" | tee -a out/verify.txt
+            patch -d "$O" -p1 --no-backup-if-mismatch < "$p" | tee -a out/verify.txt
+          done
+          mkdir -p w/a/drivers/usb/host w/b/drivers/usb/host
+          cp "$N"/drivers/usb/host/xhci* w/a/drivers/usb/host/
+          cp "$O"/drivers/usb/host/xhci* w/b/drivers/usb/host/
+          {
+            echo "== xhci* files only in $N (patch deletes them):"; diff <(cd "$O/drivers/usb/host" && ls xhci*) <(cd "$N/drivers/usb/host" && ls xhci*) | grep '^>' || true
+            echo "== xhci* files only in $O (patch adds them):"; diff <(cd "$O/drivers/usb/host" && ls xhci*) <(cd "$N/drivers/usb/host" && ls xhci*) | grep '^<' || true
+            echo "== drivers/usb/host/Makefile $O -> $N:"; diff -u "$O/drivers/usb/host/Makefile" "$N/drivers/usb/host/Makefile" || true
+            echo "== drivers/usb/host/Kconfig xhci-related lines $O -> $N:"; diff <(grep -n -i xhci "$O/drivers/usb/host/Kconfig") <(grep -n -i xhci "$N/drivers/usb/host/Kconfig") || true
+          } | tee -a out/verify.txt
+          (cd w && diff -ruN a b | sed -E 's/^(---|\+\+\+) ([^\t]+)\t.*/\1 \2/' > ../out/xhci-6.18-core.patch) || true
+          wc -l out/xhci-6.18-core.patch | tee -a out/verify.txt
+          grep -E '^(\+\+\+) ' out/xhci-6.18-core.patch | tee -a out/verify.txt
+
+      - name: Verify (vanilla new + patch == old sources, and the whole patch applies cleanly)
+        run: |
+          set -e
+          N="linux-${{ inputs.new_version }}"
+          rm -rf chk && mkdir -p chk/drivers/usb/host
+          cp "$N"/drivers/usb/host/xhci* chk/drivers/usb/host/
+          (cd chk && patch -p1 --no-backup-if-mismatch < ../out/xhci-6.18-core.patch | tail -n 20) | tee -a out/verify.txt
+          if diff -r chk/drivers/usb/host w/b/drivers/usb/host >/dev/null; then echo "VERIFY OK: patched 7.3.7 xhci* == 6.18 xhci*" | tee -a out/verify.txt; else echo "VERIFY FAILED"; diff -r chk/drivers/usb/host w/b/drivers/usb/host | head -50; exit 1; fi
+          # does anything outside drivers/usb/host include the xhci headers (would also need to match)?
+          { echo "== users of xhci headers outside drivers/usb/host in $N:"; grep -rl --include='*.c' --include='*.h' -E '"(\.\./)*(host/)?xhci[a-z-]*\.h"|<linux/usb/xhci' "$N/drivers" "$N/sound" 2>/dev/null | grep -v '^'"$N"'/drivers/usb/host/' | head -20; } | tee -a out/verify.txt
+
+      - name: Publish to branch ci-logs-xhci
+        run: |
+          echo "xhci ${{ inputs.old_version }}(+856-02/03) core over ${{ inputs.new_version }}  run ${{ github.run_id }}" > out/RUN.txt
+          cd out
+          git init -q -b ci-logs-xhci
+          git config user.email ci@example.com
+          git config user.name ci
+          git add -A
+          git commit -q -m "xhci 6.18 core patch for ${{ inputs.new_version }}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-logs-xhci:ci-logs-xhci
