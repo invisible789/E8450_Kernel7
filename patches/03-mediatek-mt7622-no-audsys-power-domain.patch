@@ -1,0 +1,34 @@
+diff --git a/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch b/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
+new file mode 100644
+index 0000000000..d967f40b1b
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
+@@ -0,0 +1,28 @@
++From: E8450_Kernel7 <ci@example.com>
++Subject: [PATCH] pmdomain: mediatek: mt7622: drop the audsys power domain
++
++Linux 7.3 adds an MT7622 "audsys" power domain whose bus protection mask is TOP_AXI_PROT_EN_HIF1, the same AXI
++protection bit as the HIF1 domain that the xhci-mtk/SSUSB controller sits in (ssusb: power-domains = HIF1). When genpd powers
++the unused domain off (sync_state, about 11 s after boot on the E8450) the power-off fails ("Failed to power off domain audsys")
++and USB transfers stall; the controller then never answers and is declared dead ~35 s later. Nothing in the mt7622 device
++tree uses the audio domain, so it is removed (Linux 6.18 does not have it).
++
++--- a/drivers/pmdomain/mediatek/mtk-scpsys.c
+++++ b/drivers/pmdomain/mediatek/mtk-scpsys.c
++@@ -867,16 +867,6 @@
++ 		.bus_prot_mask = MT7622_TOP_AXI_PROT_EN_WB,
++ 		.caps = MTK_SCPD_ACTIVE_WAKEUP | MTK_SCPD_FWAIT_SRAM,
++ 	},
++-	[MT7622_POWER_DOMAIN_AUDIO] = {
++-		.name = "audsys",
++-		.sta_mask = PWR_STATUS_AUDIO,
++-		.ctl_offs = SPM_AUDIO_PWR_CON,
++-		.sram_pdn_bits = GENMASK(11, 8),
++-		.sram_pdn_ack_bits = GENMASK(15, 12),
++-		.clk_id = {CLK_NONE},
++-		.bus_prot_mask = MT7622_TOP_AXI_PROT_EN_HIF1,
++-		.caps = MTK_SCPD_ACTIVE_WAKEUP,
++-	},
++ };
++ 
++ /*

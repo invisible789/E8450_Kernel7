@@ -86,7 +86,7 @@ jobs:
           git apply --index --whitespace=nowarn ../bundle/patches/02-*.patch
           git commit -q -m "mediatek: mt7622: Linux 7.3.7 port (vendored patch)"
           git apply --index --whitespace=nowarn ../bundle/patches/03-*.patch
-          git commit -q -m "mediatek: usb: xhci: restore the Linux 6.18 xHCI host driver (vendored patch)"
+          git commit -q -m "mediatek: mt7622: drop the audsys power domain (vendored patch)"
           git log -1 --format='source commit: %H %s' | tee -a ../sources.txt
           cat target/linux/generic/kernel-7.3 | tee -a ../sources.txt
 
