@@ -1,0 +1,582 @@
+diff --git a/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch b/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch
+new file mode 100644
+index 0000000000..efb2b31a67
+--- /dev/null
++++ b/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch
+@@ -0,0 +1,71 @@
++From: MilkFlint <milkflint@localhost>
++Date: Tue, 27 Oct 2026 22:00:00 +0000
++Subject: [PATCH] wifi: mac80211: accept a repeated ADDBA request when the
++ driver reorders
++
++A client that didn't hear our ADDBA response sends its request again,
++with the same dialog token. __ieee80211_start_rx_ba_session() takes that
++as an update of the session it already accepted: success if the timeout
++is the same, declined otherwise, since the driver can't be told a new
++one. It compares the timeout with tid_rx's. A driver that reorders
++itself (SUPPORTS_REORDERING_BUFFER, as mt76) has no tid_rx, so every
++repeat is declined, though the session stays up on our side: the client
++gives up aggregating on that TID until it asks again with a new token,
++which some never do before they reassociate.
++
++Keep each valid session's timeout beside its dialog token, and compare a
++repeat with it when there's no tid_rx.
++
++Taken from https://github.com/OddBlueDog/openwrt (branch milkflint-25.12,
++399-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch).
++[Carried by pesa1234/openwrt next-r4.14.1.rss.mtk as mtk/9999-05; placed after
++ subsys/514 for the MT6000 7.3 build.]
++---
++--- a/net/mac80211/agg-rx.c
+++++ b/net/mac80211/agg-rx.c
++@@ -377,11 +377,16 @@ void __ieee80211_start_rx_ba_session(str
++ 			/* We have no API to update the timeout value in the
++ 			 * driver so reject the timeout update if the timeout
++ 			 * changed. If it did not change, i.e., no real update,
++-			 * just reply with success.
+++			 * just reply with success. A driver that reorders
+++			 * itself has no tid_rx: its session's timeout is kept
+++			 * here.
++ 			 */
++ 			rcu_read_lock();
++ 			tid_rx = rcu_dereference(sta->ampdu_mlme.tid_rx[tid]);
++-			if (tid_rx && tid_rx->timeout == timeout)
+++			if (tid_rx ? tid_rx->timeout == timeout :
+++			    (ieee80211_hw_check(&local->hw,
+++						SUPPORTS_REORDERING_BUFFER) &&
+++			     sta->ampdu_mlme.tid_rx_timeout[tid] == timeout))
++ 				status = WLAN_STATUS_SUCCESS;
++ 			else
++ 				status = WLAN_STATUS_REQUEST_DECLINED;
++@@ -461,6 +466,7 @@ end:
++ 		__set_bit(tid, sta->ampdu_mlme.agg_session_valid);
++ 		__clear_bit(tid, sta->ampdu_mlme.unexpected_agg);
++ 		sta->ampdu_mlme.tid_rx_token[tid] = dialog_token;
+++		sta->ampdu_mlme.tid_rx_timeout[tid] = timeout;
++ 	}
++ 
++ 	if (tx)
++--- a/net/mac80211/sta_info.h
+++++ b/net/mac80211/sta_info.h
++@@ -268,6 +268,8 @@ struct tid_ampdu_rx {
++  *
++  * @tid_rx: aggregation info for Rx per TID -- RCU protected
++  * @tid_rx_token: dialog tokens for valid aggregation sessions
+++ * @tid_rx_timeout: the timeouts of valid aggregation sessions, for a
+++ *	repeated request when the driver reorders (no @tid_rx)
++  * @tid_rx_timer_expired: bitmap indicating on which TIDs the
++  *	RX timer expired until the work for it runs
++  * @tid_rx_stop_requested:  bitmap indicating which BA sessions per TID the
++@@ -289,6 +291,7 @@ struct sta_ampdu_mlme {
++ 	/* rx */
++ 	struct tid_ampdu_rx __rcu *tid_rx[IEEE80211_NUM_TIDS];
++ 	u8 tid_rx_token[IEEE80211_NUM_TIDS];
+++	u16 tid_rx_timeout[IEEE80211_NUM_TIDS];
++ 	unsigned long tid_rx_timer_expired[BITS_TO_LONGS(IEEE80211_NUM_TIDS)];
++ 	unsigned long tid_rx_stop_requested[BITS_TO_LONGS(IEEE80211_NUM_TIDS)];
++ 	unsigned long tid_rx_manage_offl[BITS_TO_LONGS(2 * IEEE80211_NUM_TIDS)];
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index dc69493a7f..b61a08c4ba 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -1,16 +1,16 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=mt76
+-PKG_RELEASE:=2
++PKG_RELEASE:=1
+ 
+ PKG_LICENSE:=BSD-3-Clause-Clear
+ PKG_LICENSE_FILES:=
+ 
+ PKG_SOURCE_URL:=https://github.com/openwrt/mt76
+ PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_DATE:=2026-10-28
+-PKG_SOURCE_VERSION:=0936617dc529ff9da0385221d3fa6de732231177
+-PKG_MIRROR_HASH:=3a3844097e66021f21f0ec8508cb740ef6536a2243f74c47fd5a898edb26839f
++PKG_SOURCE_DATE:=2026-11-27
++PKG_SOURCE_VERSION:=10be1829783cff271f5e81111258387a72b5192b
++PKG_MIRROR_HASH:=c85dfb81e4968a6c46830cd4240a71bff0e6e27d1fd4169def3aac26d3dc9c26
+ 
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ PKG_USE_NINJA:=0
+diff --git a/package/kernel/mt76/patches/100-wifi-mt76-mt76x02-restart-mac_work-after-a-channel-change.patch b/package/kernel/mt76/patches/100-wifi-mt76-mt76x02-restart-mac_work-after-a-channel-change.patch
+deleted file mode 100644
+index 4e6aaf4cc6..0000000000
+--- a/package/kernel/mt76/patches/100-wifi-mt76-mt76x02-restart-mac_work-after-a-channel-change.patch
++++ /dev/null
+@@ -1,66 +0,0 @@
+-From 4389a25ec075b45de6a2e15135c7908ce9693c4e Mon Sep 17 00:00:00 2001
+-From: Rosen Penev <rosenp@gmail.com>
+-Date: Thu, 22 Oct 2026 14:29:41 -0700
+-Subject: [PATCH] wifi: mt76: mt76x02: restart mac_work after a channel
+- change
+-
+-Since the channel change code moved to the core, mt76_set_channel()
+-cancels phy->mac_work before calling the driver's set_channel op. The
+-mt7603, mt7615 and mt7915 set_channel ops queue mac_work again, but the
+-mt76x0 and mt76x2 ones do not, and they only queue it in their start
+-op. After the first channel change, which happens on every interface
+-up, association and scan, mt76x02_mac_work never runs again.
+-
+-mt76x02_mac_work calls mt76_tx_status_check() to time out frames that
+-wait for a TX status report. Without it, frames whose report is lost
+-stay in the wcid pktid idr until another report happens to sweep them.
+-On an MT7612U station sending 25 Mbit/s of UDP, 48 such frames piled
+-up within seconds. They kept their AQL airtime and their socket memory,
+-and the sender blocked on a full socket send buffer for up to 30 s
+-until a connection monitor probe swept them. The work also collects the
+-survey, A-MPDU and EDCCA statistics and checks for MAC errors.
+-
+-Queue mac_work again at the end of the set_channel ops.
+-
+-Fixes: f4fdd7716290 ("wifi: mt76: partially move channel change code to core")
+-Assisted-by: LLM
+-Signed-off-by: Rosen Penev <rosenp@gmail.com>
+----
+- mt76x0/main.c     | 2 ++
+- mt76x2/pci_main.c | 2 ++
+- mt76x2/usb_main.c | 2 ++
+- 3 files changed, 6 insertions(+)
+-
+---- a/mt76x0/main.c
+-+++ b/mt76x0/main.c
+-@@ -26,6 +26,8 @@ int mt76x0_set_channel(struct mt76_phy *
+- 		tasklet_enable(&dev->dfs_pd.dfs_tasklet);
+- 	}
+- 	mt76x02_pre_tbtt_enable(dev, true);
+-+	ieee80211_queue_delayed_work(mt76_hw(dev), &dev->mphy.mac_work,
+-+				     MT_MAC_WORK_INTERVAL);
+- 
+- 	return 0;
+- }
+---- a/mt76x2/pci_main.c
+-+++ b/mt76x2/pci_main.c
+-@@ -49,6 +49,8 @@ int mt76x2e_set_channel(struct mt76_phy
+- 
+- 	tasklet_enable(&dev->dfs_pd.dfs_tasklet);
+- 	tasklet_enable(&dev->mt76.pre_tbtt_tasklet);
+-+	ieee80211_queue_delayed_work(mt76_hw(dev), &dev->mphy.mac_work,
+-+				     MT_MAC_WORK_INTERVAL);
+- 
+- 	return 0;
+- }
+---- a/mt76x2/usb_main.c
+-+++ b/mt76x2/usb_main.c
+-@@ -45,6 +45,8 @@ int mt76x2u_set_channel(struct mt76_phy
+- 	mt76x2_mac_resume(dev);
+- 
+- 	mt76x02_pre_tbtt_enable(dev, true);
+-+	ieee80211_queue_delayed_work(mt76_hw(dev), &dev->mphy.mac_work,
+-+				     MT_MAC_WORK_INTERVAL);
+- 
+- 	return err;
+- }
+diff --git a/package/kernel/mt76/patches/101-wifi-mt76-mt76x2u-limit-TX-A-MSDUs-to-3-kB-at-SuperSpeed.patch b/package/kernel/mt76/patches/101-wifi-mt76-mt76x2u-limit-TX-A-MSDUs-to-3-kB-at-SuperSpeed.patch
+deleted file mode 100644
+index bcafc252bc..0000000000
+--- a/package/kernel/mt76/patches/101-wifi-mt76-mt76x2u-limit-TX-A-MSDUs-to-3-kB-at-SuperSpeed.patch
++++ /dev/null
+@@ -1,72 +0,0 @@
+-From 510c7c602c2b6694830ea6ea318a7ce9dd5973e1 Mon Sep 17 00:00:00 2001
+-From: Rosen Penev <rosenp@gmail.com>
+-Date: Thu, 22 Oct 2026 23:08:37 -0700
+-Subject: [PATCH] wifi: mt76: mt76x2u: limit TX A-MSDUs to 3 kB at
+- SuperSpeed
+-
+-At SuperSpeed the MT7612U stops accepting bulk OUT data after it was
+-sent a TX frame longer than 3072 bytes (TXWI and 802.11 frame, the
+-TXINFO length). The TX URBs never complete, MCU commands time out
+-("mt76x02u_mcu_wait_resp failed with -110") and only a power cycle
+-brings the device back; neither a USB reset nor a host reboot with the
+-port powered recovers it. Single frames never get that long, but
+-A-MSDUs of two full-size subframes are 3096 bytes.
+-
+-Behind a USB 3 hub this happens within seconds of continuous traffic,
+-plugged in directly within minutes. Frames of up to 3072 bytes, at
+-MTU 1488, ran for minutes behind the hub, frames of 3080 bytes, at
+-MTU 1492, wedged the device. At high speed the same A-MSDUs work.
+-
+-Cap the A-MSDU length for all TIDs when the device runs at SuperSpeed.
+-This keeps A-MSDUs of smaller frames.
+-
+-Link: https://github.com/openwrt/mt76/issues/405
+-Fixes: ee676cd5017c ("mt76: add driver code for MT76x2u based devices")
+-Assisted-by: LLM
+-Signed-off-by: Rosen Penev <rosenp@gmail.com>
+----
+- mt76x2/usb.c   | 25 ++++++++++++++++++-
+- 1 file changed, 24 insertions(+), 1 deletion(-)
+-
+---- a/mt76x2/usb.c
+-+++ b/mt76x2/usb.c
+-@@ -29,6 +29,30 @@ static const struct usb_device_id mt76x2
+- 	{ },
+- };
+- 
+-+/* At SuperSpeed the MT7612U wedges its bulk OUT path on TX frames longer
+-+ * than 3072 bytes (TXWI and 802.11 frame), which only A-MSDUs reach. mt76
+-+ * adds 22 bytes (TXWI, header padding) to the MPDU, and mac80211 counts
+-+ * each new subframe up to 11 bytes (LLC header, padding) short, plus the
+-+ * 14-byte subframe header it adds to the first subframe after the check.
+-+ */
+-+#define MT76X2U_SS_MAX_AMSDU_LEN	(3072 - 22 - 11 - 14)
+-+
+-+static int mt76x2u_sta_add(struct mt76_dev *mdev, struct ieee80211_vif *vif,
+-+			   struct ieee80211_sta *sta)
+-+{
+-+	struct usb_device *udev = interface_to_usbdev(to_usb_interface(mdev->dev));
+-+	int i;
+-+
+-+	if (udev->speed >= USB_SPEED_SUPER) {
+-+		for (i = 0; i < ARRAY_SIZE(sta->deflink.agg.max_tid_amsdu_len); i++)
+-+			sta->deflink.agg.max_tid_amsdu_len[i] =
+-+				MT76X2U_SS_MAX_AMSDU_LEN;
+-+		ieee80211_sta_recalc_aggregates(sta);
+-+	}
+-+
+-+	return mt76x02_sta_add(mdev, vif, sta);
+-+}
+-+
+- static int mt76x2u_probe(struct usb_interface *intf,
+- 			 const struct usb_device_id *id)
+- {
+-@@ -43,7 +67,7 @@ static int mt76x2u_probe(struct usb_inte
+- 		.tx_status_data = mt76x02_tx_status_data,
+- 		.rx_skb = mt76x02_queue_rx_skb,
+- 		.sta_ps = mt76x02_sta_ps,
+--		.sta_add = mt76x02_sta_add,
+-+		.sta_add = mt76x2u_sta_add,
+- 		.sta_remove = mt76x02_sta_remove,
+- 	};
+- 	struct usb_device *udev = interface_to_usbdev(intf);
+diff --git a/target/linux/mediatek/patches-7.3/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch b/target/linux/mediatek/patches-7.3/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch
+new file mode 100644
+index 0000000000..6996fdf0b2
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch
+@@ -0,0 +1,26 @@
++From 0ac69abdc5ae24353157ec1c8fb41c051bf0da85 Mon Sep 17 00:00:00 2001
++From: Rex Lu <rex.lu@mediatek.com>
++Date: Mon, 1 Jun 2026 13:47:30 +0800
++Subject: [PATCH] net: ethernet: mtk_wed: reduce busy poll timeout
++
++Reduce the WED busy poll interval from 15 ms to 1 ms. MediaTek notes
++that the longer interval can make L1 SER spend several seconds under
++heavy bidirectional traffic, delaying WED idle state recovery and causing
++station disconnects.
++
++Signed-off-by: Rex Lu <rex.lu@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_wed.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_wed.c
+++++ b/drivers/net/ethernet/mediatek/mtk_wed.c
++@@ -279,7 +279,7 @@ mtk_wed_check_busy(struct mtk_wed_device
++ static int
++ mtk_wed_poll_busy(struct mtk_wed_device *dev, u32 reg, u32 mask)
++ {
++-	int sleep = 15000;
+++	int sleep = 1000;
++ 	int timeout = 100 * sleep;
++ 	u32 val;
++ 
+diff --git a/target/linux/mediatek/patches-7.3/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch b/target/linux/mediatek/patches-7.3/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch
+new file mode 100644
+index 0000000000..51973ce339
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch
+@@ -0,0 +1,68 @@
++From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
++Subject: [PATCH] net: ethernet: mtk_wed: disable WDMA port during reset
++
++Prevent packets from entering WDMA while WED is resetting after WiFi L1
++SER. MediaTek notes that leaving the WDMA port enabled during this path
++can leave incomplete packets stuck in PSE and disturb buffer accounting.
++
++Signed-off-by: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
++[adapted for OpenWrt 6.18 by keeping the required PSE_WDMA_PORT helper]
++Signed-off-by: Codex <codex@openai.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.h | 18 ++++++++++++++++++
++ drivers/net/ethernet/mediatek/mtk_wed.c     |  3 +++
++ 2 files changed, 21 insertions(+)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++@@ -966,6 +966,10 @@ enum mtk_pse_port {
++ 	PSE_PORT_MAX
++ };
++ 
+++#define PSE_WDMA_PORT(x)	(((x) == 0) ? PSE_WDMA0_PORT : \
+++				 ((x) == 1) ? PSE_WDMA1_PORT : \
+++					       PSE_WDMA2_PORT)
+++
++ /* GMAC Identifier */
++ enum mtk_gmac_id {
++ 	MTK_GMAC1_ID = 0,
++@@ -1703,6 +1707,20 @@ void mtk_w32(struct mtk_eth *eth, u32 va
++ u32 mtk_r32(struct mtk_eth *eth, unsigned reg);
++ u32 mtk_m32(struct mtk_eth *eth, u32 mask, u32 set, unsigned int reg);
++ 
+++static inline void mtk_pse_wdma_enable(struct mtk_eth *eth, int id, bool enable)
+++{
+++	u32 port = PSE_WDMA_PORT(id);
+++	u32 val;
+++
+++	val = mtk_r32(eth, MTK_FE_GLO_CFG(port));
+++	if (enable)
+++		val &= ~MTK_FE_LINK_DOWN_P(port);
+++	else
+++		val |= MTK_FE_LINK_DOWN_P(port);
+++
+++	mtk_w32(eth, val, MTK_FE_GLO_CFG(port));
+++}
+++
++ int mtk_gmac_sgmii_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_2p5gphy_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_gephy_path_setup(struct mtk_eth *eth, int mac_id);
++--- a/drivers/net/ethernet/mediatek/mtk_wed.c
+++++ b/drivers/net/ethernet/mediatek/mtk_wed.c
++@@ -1794,6 +1794,8 @@ mtk_wed_reset_dma(struct mtk_wed_device
++ 	u32 val;
++ 	int i;
++ 
+++	mtk_pse_wdma_enable(dev->hw->eth, dev->wdma_idx, false);
+++
++ 	for (i = 0; i < ARRAY_SIZE(dev->tx_ring); i++) {
++ 		if (!dev->tx_ring[i].desc)
++ 			continue;
++@@ -2506,6 +2508,7 @@ mtk_wed_start(struct mtk_wed_device *dev
++ 	mtk_wed_amsdu_init(dev);
++ 
++ 	mtk_wed_dma_enable(dev);
+++	mtk_pse_wdma_enable(dev->hw->eth, dev->wdma_idx, true);
++ 	dev->running = true;
++ }
++ 
+diff --git a/target/linux/mediatek/patches-7.3/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch b/target/linux/mediatek/patches-7.3/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch
+new file mode 100644
+index 0000000000..6aef2b7da6
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch
+@@ -0,0 +1,85 @@
++From 49a80ead2a0af887fa7a4bea91786acb0cd603d3 Mon Sep 17 00:00:00 2001
++From: evan.zhang <evan.zhang@mediatek.com>
++Date: Wed, 8 Jul 2026 17:17:04 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: use per-MAC SGMII syscfg0
++ mask
++
++ETHSYS_SYSCFG0 is shared by multiple GMACs. Clearing or restoring
++SYSCFG0_SGMII_MASK for one SGMII MAC can temporarily change the SGMII
++path bits of other MACs and cause link disruption.
++
++Keep NETSYS v1 on the original full-mask behavior, and use the per-GMAC
++SGMII bit on newer NETSYS versions.
++
++Signed-off-by: evan.zhang <evan.zhang@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 33 ++++++++++++++++++---
++ 1 file changed, 28 insertions(+), 5 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -644,6 +644,25 @@ static void mtk_set_mcr_max_rx(struct mt
++ 	}
++ }
++ 
+++static u32 mtk_syscfg0_sgmii_mask(struct mtk_mac *mac)
+++{
+++	struct mtk_eth *eth = mac->hw;
+++
+++	if (mtk_is_netsys_v1(eth))
+++		return SYSCFG0_SGMII_MASK;
+++
+++	switch (mac->id) {
+++	case MTK_GMAC1_ID:
+++		return SYSCFG0_SGMII_GMAC1_V2;
+++	case MTK_GMAC2_ID:
+++		return SYSCFG0_SGMII_GMAC2_V2;
+++	case MTK_GMAC3_ID:
+++		return SYSCFG0_SGMII_GMAC3_V2;
+++	default:
+++		return 0;
+++	}
+++}
+++
++ static void mtk_mac_config(struct phylink_config *config, unsigned int mode,
++ 			   const struct phylink_link_state *state)
++ {
++@@ -651,7 +670,7 @@ static void mtk_mac_config(struct phylin
++ 					   phylink_config);
++ 	struct mtk_eth *eth = mac->hw;
++ 	int val, ge_mode, err = 0;
++-	u32 i;
+++	u32 i, sgmii_mask;
++ 
++ 	if (mac->interface != state->interface) {
++ 		/* Setup soc pin functions */
++@@ -752,11 +771,12 @@ static void mtk_mac_config(struct phylin
++ 		/* The path GMAC to SGMII will be enabled once the SGMIISYS is
++ 		 * being setup done.
++ 		 */
+++		sgmii_mask = mtk_syscfg0_sgmii_mask(mac);
+++
++ 		regmap_read(eth->ethsys, ETHSYS_SYSCFG0, &val);
++ 
++ 		regmap_update_bits(eth->ethsys, ETHSYS_SYSCFG0,
++-				   SYSCFG0_SGMII_MASK,
++-				   ~(u32)SYSCFG0_SGMII_MASK);
+++				   sgmii_mask, 0);
++ 
++ 		/* Save the syscfg0 value for mac_finish */
++ 		mac->syscfg0 = val;
++@@ -815,9 +835,12 @@ static int mtk_mac_finish(struct phylink
++ 
++ 	/* Enable SGMII */
++ 	if (interface == PHY_INTERFACE_MODE_SGMII ||
++-	    phy_interface_mode_is_8023z(interface))
+++	    phy_interface_mode_is_8023z(interface)) {
+++		u32 sgmii_mask = mtk_syscfg0_sgmii_mask(mac);
+++
++ 		regmap_update_bits(eth->ethsys, ETHSYS_SYSCFG0,
++-				   SYSCFG0_SGMII_MASK, mac->syscfg0);
+++				   sgmii_mask, mac->syscfg0);
+++	}
++ 
++ 	/* Setup gmac */
++ 	mcr_cur = mtk_r32(mac->hw, MTK_MAC_MCR(mac->id));
+diff --git a/target/linux/mediatek/patches-7.3/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch b/target/linux/mediatek/patches-7.3/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch
+new file mode 100644
+index 0000000000..e7a84b8d08
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch
+@@ -0,0 +1,51 @@
++From 63135ab9627eaad34898e899567c6383c5f17aea Mon Sep 17 00:00:00 2001
++From: neal.yen <neal.yen@mediatek.com>
++Date: Thu, 16 Jul 2026 15:14:06 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: fix spurious MDIO timeout
++
++The current mtk_mdio_busy_wait() implementation has a race window
++between the PHY_IAC_ACCESS check and the subsequent time_after() check.
++If the CPU is preempted during this window and the PHY completes its
++operation, the function may incorrectly report a timeout even though
++the hardware succeeded.
++
++Replace the loop with read_poll_timeout(), which performs a final
++hardware register read before declaring a timeout.
++
++Signed-off-by: neal.yen <neal.yen@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 21 +++++++++++----------
++ 1 file changed, 11 insertions(+), 10 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -348,18 +348,19 @@ u32 mtk_m32(struct mtk_eth *eth, u32 mas
++ 
++ static int mtk_mdio_busy_wait(struct mtk_eth *eth)
++ {
++-	unsigned long t_start = jiffies;
+++	u32 val;
+++	int ret;
++ 
++-	while (1) {
++-		if (!(mtk_r32(eth, MTK_PHY_IAC) & PHY_IAC_ACCESS))
++-			return 0;
++-		if (time_after(jiffies, t_start + PHY_IAC_TIMEOUT))
++-			break;
++-		cond_resched();
++-	}
+++	ret = read_poll_timeout(mtk_r32, val,
+++				!(val & PHY_IAC_ACCESS),
+++				10,
+++				jiffies_to_usecs(PHY_IAC_TIMEOUT),
+++				false,
+++				eth, MTK_PHY_IAC);
+++	if (ret)
+++		dev_err(eth->dev, "mdio: MDIO timeout\n");
++ 
++-	dev_err(eth->dev, "mdio: MDIO timeout\n");
++-	return -ETIMEDOUT;
+++	return ret;
++ }
++ 
++ static int _mtk_mdio_write_c22(struct mtk_eth *eth, u32 phy_addr, u32 phy_reg,
+diff --git a/target/linux/mediatek/patches-7.3/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch b/target/linux/mediatek/patches-7.3/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch
+new file mode 100644
+index 0000000000..5d7400d879
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch
+@@ -0,0 +1,27 @@
++From af787a31f2d498cb09067d2dfd7d2c81c4cbaacf Mon Sep 17 00:00:00 2001
++From: Mason Chang <mason-cw.chang@mediatek.com>
++Date: Thu, 10 Sep 2026 14:52:00 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: fix memory leak on page pool
++ creation failure
++
++If mtk_create_page_pool() fails, ring->data allocated via kcalloc()
++was not freed before returning the error, causing a memory leak.
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 5 ++++-
++ 1 file changed, 4 insertions(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -3213,8 +3213,11 @@ static int mtk_rx_alloc(struct mtk_eth *
++ 
++ 		pp = mtk_create_page_pool(eth, &ring->xdp_q, ring_no,
++ 					  rx_dma_size);
++-		if (IS_ERR(pp))
+++		if (IS_ERR(pp)) {
+++			kfree(ring->data);
+++			ring->data = NULL;
++ 			return PTR_ERR(pp);
+++		}
++ 
++ 		ring->page_pool = pp;
++ 	} else if (mtk_page_pool_enabled(eth)) {
+diff --git a/target/linux/mediatek/patches-7.3/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch b/target/linux/mediatek/patches-7.3/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch
+new file mode 100644
+index 0000000000..1fafd4a2d2
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.3/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch
+@@ -0,0 +1,37 @@
++From 1f1f4a2d4b2d820be22dc577623780d177c2d9d8 Mon Sep 17 00:00:00 2001
++From: Mason Chang <mason-cw.chang@mediatek.com>
++Date: Fri, 2 Oct 2026 11:04:27 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: remove netsys v1 restriction for
++ small frag check
++
++All TX DMAs across all Netsys versions have a hardware limitation that
++SDL must not be less than 16, so the Netsys version check has to be
++removed.
++
++Without this patch, the TX DMA may behave unexpectedly when processing
++fragments shorter than 16 bytes.
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 5 ++---
++ 1 file changed, 2 insertions(+), 3 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -2149,7 +2149,7 @@ static bool mtk_skb_has_small_frag(struc
++ static bool mtk_skb_valid_gso(struct mtk_eth *eth, struct sk_buff *skb,
++ 			      unsigned int header_len)
++ {
++-	if (mtk_is_netsys_v1(eth) && mtk_skb_has_small_frag(skb))
+++	if (mtk_skb_has_small_frag(skb))
++ 		return false;
++ 
++ 	if (!(skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST))
++@@ -2231,8 +2231,7 @@ static netdev_tx_t mtk_start_xmit(struct
++ 
++ send:
++ 	skb_list_walk_safe(skb, skb, next) {
++-		if ((mtk_is_netsys_v1(eth) &&
++-		     mtk_skb_has_small_frag(skb) && skb_linearize(skb)) ||
+++		if ((mtk_skb_has_small_frag(skb) && skb_linearize(skb)) ||
++ 		    mtk_tx_map(skb, dev, tx_num, ring, gso, header_len) < 0) {
++ 				stats->tx_dropped++;
++ 				dev_kfree_skb_any(skb);

@@ -12,7 +12,7 @@ DEVICE="${DEVICE:-linksys_e8450-ubi}"
 cd "$DIR" || { echo "no such dir: $DIR"; exit 2; }
 
 KSERIES=7.3
-KVER=7.3.7   # must match target/linux/generic/kernel-7.3 from patches/
+KVER=7.3.8   # must match target/linux/generic/kernel-7.3 from patches/
 
 # Packages requested by the user (all must end up in .config and in the image manifest).
 REQUESTED="luci block-mount e2fsprogs kmod-fs-ext4 kmod-usb-storage-uas kmod-usb2 kmod-usb3 usbutils luci-app-ksmbd vsftpd luci-app-adblock luci-app-unbound unbound-anchor unbound-checkconf unbound-control chrony luci-app-qosmate luci-app-temp-status"
@@ -74,7 +74,7 @@ case "$STAGE" in
 pre)
   echo "[pre] patch set is present in the source tree"
   chk "mediatek has the 7.3 testing kernel" grep -q 'KERNEL_TESTING_PATCHVER:=7.3' target/linux/mediatek/Makefile
-  chk "kernel-7.3 is $KVER" grep -q "LINUX_VERSION-7.3 = .7" target/linux/generic/kernel-7.3
+  chk "kernel-7.3 is $KVER" grep -q "LINUX_VERSION-7.3 = .8" target/linux/generic/kernel-7.3
   chk "mt7622 has a 7.3 kernel config" test -f target/linux/mediatek/mt7622/config-7.3
   chk "mt7622 7.3 config has no Airoha driver lines left over" bash -c '! grep -qE "AN8855|EN8801SC" target/linux/mediatek/mt7622/config-7.3'
   chk "mediatek has patches-7.3 and files-7.3" bash -c 'test -d target/linux/mediatek/patches-7.3 && test -d target/linux/mediatek/files-7.3'
@@ -83,6 +83,11 @@ pre)
   chk "mtk-bmt kernel patch (hack-7.3/430)" has_glob 'target/linux/generic/hack-7.3/430-mtk-bmt-support*'
   chk "mac80211 7.3 build fix (wireless_nlevent_flush net namespace)" test -f package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
   chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
+  chk "linux-7.3.8 hash resolved (no placeholder left)" bash -c 'grep -qE "^LINUX_KERNEL_HASH-7.3.8 = [0-9a-f]{64}$" target/linux/generic/kernel-7.3'
+  chk "tg3 backport 791 dropped (in 7.3.8 stable)" bash -c '! ls target/linux/generic/backport-7.3/791-v7.4-tg3-* >/dev/null 2>&1'
+  chk "mt76 is 2026-11-27 (10be182)" grep -q "PKG_SOURCE_VERSION:=10be1829783cff271f5e81111258387a72b5192b" package/kernel/mt76/Makefile
+  chk "mac80211 repeated ADDBA patch (subsys/515)" has_glob 'package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request*'
+  for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
   chk "mediatek audsys power-domain removal patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
   chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
   echo "[pre] E8450 profile"
