@@ -89,6 +89,8 @@ jobs:
           git commit -q -m "mediatek: mt7622: drop the audsys power domain (vendored patch)"
           git apply --index --whitespace=nowarn ../bundle/patches/04-*.patch
           git commit -q -m "mt76 2026-11-27, mac80211 repeated ADDBA, MediaTek eth/WED fixes (vendored patch)"
+          git apply --index --whitespace=nowarn ../bundle/patches/05-*.patch
+          git commit -q -m "mediatek: mt7622: kernel timer HZ=1000 (vendored patch)"
           # Linux 7.3.8 hash: patch 01 carries a placeholder; take the value from kernel.org's signed sha256sums.asc
           KV=$(sed -n 's/^LINUX_VERSION-7.3 = \.//p' target/linux/generic/kernel-7.3)
           curl -fsSL --retry 5 -o ../sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc

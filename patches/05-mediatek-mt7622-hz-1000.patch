@@ -1,0 +1,15 @@
+diff --git a/target/linux/mediatek/mt7622/config-7.3 b/target/linux/mediatek/mt7622/config-7.3
+index b2fa2b2f5b..62735a8441 100644
+--- a/target/linux/mediatek/mt7622/config-7.3
++++ b/target/linux/mediatek/mt7622/config-7.3
+@@ -212,6 +212,10 @@ CONFIG_HAS_IOPORT_MAP=y
+ CONFIG_HWMON=y
+ CONFIG_HW_RANDOM=y
+ CONFIG_HW_RANDOM_MTK=y
++CONFIG_HZ=1000
++# CONFIG_HZ_100 is not set
++CONFIG_HZ_1000=y
++# CONFIG_HZ_250 is not set
+ CONFIG_I2C=y
+ CONFIG_I2C_BOARDINFO=y
+ CONFIG_I2C_CHARDEV=y

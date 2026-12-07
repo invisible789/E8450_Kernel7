@@ -15,7 +15,7 @@ KSERIES=7.3
 KVER=7.3.8   # must match target/linux/generic/kernel-7.3 from patches/
 
 # Packages requested by the user (all must end up in .config and in the image manifest).
-REQUESTED="luci block-mount e2fsprogs kmod-fs-ext4 kmod-usb-storage-uas kmod-usb2 kmod-usb3 usbutils luci-app-ksmbd vsftpd luci-app-adblock luci-app-unbound unbound-anchor unbound-checkconf unbound-control chrony luci-app-qosmate luci-app-temp-status"
+REQUESTED="luci block-mount e2fsprogs kmod-fs-ext4 kmod-usb-storage-uas kmod-usb2 kmod-usb3 usbutils luci-app-ksmbd vsftpd luci-app-adblock luci-app-unbound unbound-anchor unbound-checkconf unbound-control chrony luci-app-qosmate luci-app-temp-status iperf3"
 # Dependencies that must be pulled in automatically by the packages above.
 DEPS="jq coreutils-sleep odhcpd ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci unbound-daemon adblock ksmbd-server kmod-fs-ksmbd qosmate lua luci-lib-jsonc ip-full tc-full kmod-sched-cake kmod-ifb kmod-sched-ctinfo kmod-netem kmod-veth kmod-sched-red kmod-sched libunbound"
 # Hardware/boot kernel options the E8450 needs (from target/linux/mediatek/mt7622/config-6.18); all must stay =y in the final 7.3 kernel .config.
@@ -67,6 +67,8 @@ kernel_cfg_checks() {
   chk "kernel .config is for $KSERIES" grep -q "^# Linux/arm64 $KVER Kernel Configuration" "$cfg"
   for s in $KCRIT; do chk "CONFIG_$s=y" grep -q "^CONFIG_$s=y" "$cfg"; done
   chk "CONFIG_MTK_NET_PHYLIB or built-in Mediatek PHY support present" bash -c 'grep -qE "^CONFIG_(MTK_NET_PHYLIB|MEDIATEK_GE_PHY)=(y|m)" "$1"' _ "$cfg"
+  chk "kernel timer HZ=1000 (CONFIG_HZ_1000=y, CONFIG_HZ=1000)" bash -c 'grep -q "^CONFIG_HZ_1000=y" "$1" && grep -q "^CONFIG_HZ=1000$" "$1" && ! grep -q "^CONFIG_HZ_100=y" "$1"' _ "$cfg"
+  chk "NO_HZ unchanged (NO_HZ_IDLE=y, no NO_HZ_FULL)" bash -c 'grep -q "^CONFIG_NO_HZ_IDLE=y" "$1" && ! grep -q "^CONFIG_NO_HZ_FULL=y" "$1"' _ "$cfg"
   chk "no leftover symbol of the left-out Airoha drivers" bash -c '! grep -qE "^CONFIG_(NET_DSA_AN8855|AIROHA_EN8801SC_PHY|AIR_AN8855_PHY|MFD_AIROHA_AN8855)=" "$1"' _ "$cfg"
 }
 
@@ -88,6 +90,8 @@ pre)
   chk "mt76 is 2026-11-27 (10be182)" grep -q "PKG_SOURCE_VERSION:=10be1829783cff271f5e81111258387a72b5192b" package/kernel/mt76/Makefile
   chk "mac80211 repeated ADDBA patch (subsys/515)" has_glob 'package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request*'
   for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
+  chk "mt7622 config-7.3 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.3 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.3'
+  chk ".config: all packages PIE (PKG_ASLR_PIE_ALL=y)" bash -c 'grep -q "^CONFIG_PKG_ASLR_PIE_ALL=y" .config && ! grep -q "^CONFIG_PKG_ASLR_PIE_REGULAR=y" .config'
   chk "mediatek audsys power-domain removal patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
   chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
   echo "[pre] E8450 profile"
@@ -155,6 +159,12 @@ post)
   kernel_cfg_checks
   root=$(ls -d build_dir/target-*/root-mediatek 2>/dev/null | head -1)
   if [ -n "$root" ]; then
+    echo "[post] PIE: ELF e_type (byte 16) must be 3 (DYN), 2 is EXEC"
+    for b in usr/sbin/unbound usr/sbin/vsftpd usr/sbin/chronyd usr/bin/iperf3; do
+      et=$(od -An -tu2 -j16 -N2 "$root/$b" 2>/dev/null | tr -d ' ')
+      chk "$b is PIE (e_type=${et:-missing})" test "$et" = 3
+    done
+    echo "  info  non-PIE ELF executables left in the rootfs: $(find "$root"/usr/sbin "$root"/usr/bin "$root"/sbin "$root"/bin -type f 2>/dev/null | while read -r f; do [ "$(head -c4 "$f" | od -An -c | tr -d ' ')" = '177ELF' ] && [ "$(od -An -tu2 -j16 -N2 "$f" | tr -d ' ')" = 2 ] && echo -n "${f#$root/} "; done)"
     echo "[post] rootfs contents ($root) - warnings only"
     soft "kernel modules are $KVER"  has_glob "$root/lib/modules/$KVER"
     soft "unbound odhcpd.uc"         test -x "$root/usr/lib/unbound/odhcpd.uc"

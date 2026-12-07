@@ -12,7 +12,8 @@ qosmate (v1.9.0, stamped), temp-status, odhcpd without dnsmasq, jq and coreutils
 | `patches/02-*` | MediaTek 7.3 port taken from Mt6000_Kernel7 (patches-7.3, files-7.3, mac80211 fix) plus a new `mt7622/config-7.3`, **without** the L2 bridge-offload patches (router, not AP) |
 | `patches/03-*` | **USB fix**: removes the MT7622 `audsys` power domain that Linux 7.3 added. Its bus protection is `TOP_AXI_PROT_EN_HIF1`, the same as the HIF1 domain the SSUSB/xhci-mtk controller is in; powering it off at boot ("Failed to power off domain audsys") stalls USB DMA and the controller dies ~35 s later |
 | `patches/04-*` | From Mt6000_Kernel7 builds 2/3: **mt76** 2026-11-27 (`10be182`, local patches 100/101 dropped as upstream), mac80211 `subsys/515` (accept a repeated ADDBA request when the driver reorders), MediaTek eth/WED fixes `999-9916/9918/9920/9921/9923/9925`. On MT7622 (netsys v1) 9920 and 9925 change nothing; they are kept so the mediatek patch stack is the same as the MT6000 one |
-| `e8450.diffconfig` | Packages |
+| `patches/05-*` | mt7622 `config-7.3`: kernel timer **HZ=1000** (was 100; NO_HZ_IDLE and preemption unchanged) |
+| `e8450.diffconfig` | Packages, plus **`PKG_ASLR_PIE_ALL`** (every package built as PIE) and **iperf3** |
 | `check.sh` | Pre / src / cfg / post checks (patch set, kernel sources, E8450 kernel options, manifest, rootfs) |
 | `.github/workflows/build-e8450-kernel7.yml` | `dry_run=true`: patches, feeds, defconfig, source download, kernel prepare, config checks, real kernel + dtb + mac80211/mt76 compile; `false`: full build |
 

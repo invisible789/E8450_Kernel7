@@ -29,3 +29,8 @@ CONFIG_PACKAGE_odhcpd=y
 # qosmate init script installs these at runtime if missing (REQUIRED_PACKAGES) but its Makefile does not depend on them
 CONFIG_PACKAGE_jq=y
 CONFIG_PACKAGE_coreutils-sleep=y
+# hardening: build every package as PIE (unbound, vsftpd, chronyd were EXEC under the default PIE_REGULAR)
+CONFIG_PKG_ASLR_PIE_ALL=y
+# CONFIG_PKG_ASLR_PIE_REGULAR is not set
+# WAN overhead measurement tool (kept in the image so it never comes from the snapshot feed on a custom kernel)
+CONFIG_PACKAGE_iperf3=y
