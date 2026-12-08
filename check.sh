@@ -87,7 +87,8 @@ pre)
   chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
   chk "linux-7.3.8 hash resolved (no placeholder left)" bash -c 'grep -qE "^LINUX_KERNEL_HASH-7.3.8 = [0-9a-f]{64}$" target/linux/generic/kernel-7.3'
   chk "tg3 backport 791 dropped (in 7.3.8 stable)" bash -c '! ls target/linux/generic/backport-7.3/791-v7.4-tg3-* >/dev/null 2>&1'
-  chk "mt76 is 2026-11-27 (10be182)" grep -q "PKG_SOURCE_VERSION:=10be1829783cff271f5e81111258387a72b5192b" package/kernel/mt76/Makefile
+  chk "mt76 is 2026-12-06 (ddead0a), hash pinned" bash -c 'grep -q "PKG_SOURCE_VERSION:=ddead0a725dee429bfd4a07be0402c880325ae27" package/kernel/mt76/Makefile && grep -q "PKG_MIRROR_HASH:=aab3c62d21269788605a21b6834996a3616137c907a8e8c8143e5e5db2075246" package/kernel/mt76/Makefile'
+  for n in 520 521 522 523 524 525; do chk "mac80211 key/restart fix subsys/$n" has_glob "package/kernel/mac80211/patches/subsys/$n-wifi-mac80211-*"; done
   chk "mac80211 repeated ADDBA patch (subsys/515)" has_glob 'package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request*'
   for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
   chk "mt7622 config-7.3 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.3 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.3'
