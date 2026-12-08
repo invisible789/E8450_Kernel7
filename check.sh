@@ -92,6 +92,14 @@ pre)
   for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
   chk "mt7622 config-7.3 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.3 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.3'
   chk ".config: all packages PIE (PKG_ASLR_PIE_ALL=y)" bash -c 'grep -q "^CONFIG_PKG_ASLR_PIE_ALL=y" .config && ! grep -q "^CONFIG_PKG_ASLR_PIE_REGULAR=y" .config'
+  chk "busybox security backports (patches/010..017)" bash -c 'ls package/utils/busybox/patches/014-tar-protect-against-Symlink-Hardlink-attack.patch package/utils/busybox/patches/010-udhcpc-* >/dev/null'
+  chk "netifd 2026-11-23" grep -q "PKG_SOURCE_DATE:=2026-11-23" package/network/config/netifd/Makefile
+  chk "feed: expat 2.8.5" grep -q "^PKG_VERSION:=2.8.5$" feeds/packages/libs/expat/Makefile
+  chk "feed: adblock 4.5.11" grep -q "^PKG_VERSION:=4.5.11$" feeds/packages/net/adblock/Makefile
+  chk "feed: vsftpd GCC 15 TLS callback fix" test -f feeds/packages/net/vsftpd/patches/011-declare-setup-bio-callbacks.patch
+  chk "feed: unbound adds each LAN/WAN subnet once (f291e5138), odhcpd.uc unchanged" bash -c 'grep -q "^PKG_RELEASE:=3$" feeds/packages/net/unbound/Makefile && git -C feeds/packages diff --quiet HEAD -- net/unbound/files/odhcpd.uc'
+  chk "feed: luci-app-unbound Save & Apply fix" bash -c '! git -C feeds/luci diff --quiet HEAD -- applications/luci-app-unbound'
+  chk "feed: luci-app-adblock synced (allowurl)" grep -q allowurl feeds/luci/applications/luci-app-adblock/htdocs/luci-static/resources/view/adblock/overview.js
   chk "mediatek audsys power-domain removal patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
   chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
   echo "[pre] E8450 profile"

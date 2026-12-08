@@ -91,6 +91,8 @@ jobs:
           git commit -q -m "mt76 2026-11-27, mac80211 repeated ADDBA, MediaTek eth/WED fixes (vendored patch)"
           git apply --index --whitespace=nowarn ../bundle/patches/05-*.patch
           git commit -q -m "mediatek: mt7622: kernel timer HZ=1000 (vendored patch)"
+          git apply --index --whitespace=nowarn ../bundle/patches/06-*.patch
+          git commit -q -m "busybox security backports, netifd 2026-11-23 (vendored patch)"
           # Linux 7.3.8 hash: patch 01 carries a placeholder; take the value from kernel.org's signed sha256sums.asc
           KV=$(sed -n 's/^LINUX_VERSION-7.3 = \.//p' target/linux/generic/kernel-7.3)
           curl -fsSL --retry 5 -o ../sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc
@@ -120,6 +122,13 @@ jobs:
           } > feeds.conf
           cat feeds.conf
           ./scripts/feeds update -a
+          # vendored feed updates on top of the pinned feeds (patches/feeds/<feed>-*.patch)
+          for fp in ../bundle/patches/feeds/*.patch; do
+            f=$(basename "$fp"); f=${f%%-*}
+            git -C "feeds/$f" apply --whitespace=nowarn "$PWD/$fp"
+            echo "feed patch: $f <- $(basename "$fp") sha256 $(sha256sum "$fp" | cut -d' ' -f1)" | tee -a ../sources.txt
+          done
+          ./scripts/feeds update -i
           ./scripts/feeds install -a
           for d in feeds/*/; do
             n=$(basename "$d")
