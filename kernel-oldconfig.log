@@ -1,0 +1,5 @@
+make: Entering directory '/home/runner/work/E8450_Kernel7/E8450_Kernel7/openwrt/build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8'
+#
+# No change to .config
+#
+make: Leaving directory '/home/runner/work/E8450_Kernel7/E8450_Kernel7/openwrt/build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8'

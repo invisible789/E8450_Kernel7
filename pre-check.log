@@ -1,0 +1,118 @@
+[pre] patch set is present in the source tree
+  ok    mediatek has the 7.3 testing kernel
+  ok    kernel-7.3 is 7.3.8
+  ok    mt7622 has a 7.3 kernel config
+  ok    mt7622 7.3 config has no Airoha driver lines left over
+  ok    mediatek has patches-7.3 and files-7.3
+  ok    generic has backport/pending/hack for 7.3
+  ok    fitblk kernel patch (pending-7.3/510)
+  ok    mtk-bmt kernel patch (hack-7.3/430)
+  ok    mac80211 7.3 build fix (wireless_nlevent_flush net namespace)
+  ok    kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)
+  ok    linux-7.3.8 hash resolved (no placeholder left)
+  ok    tg3 backport 791 dropped (in 7.3.8 stable)
+  ok    mt76 is pending-2026-12-08 (e64dbfa), hash pinned (same as OpenWrt main a09ffc456d)
+  ok    mt76 revert patch 010 (needs OpenWrt main, not taken)
+  ok    mt76 revert patch 011 (needs OpenWrt main, not taken)
+  ok    mt76 revert patch 012 (needs OpenWrt main, not taken)
+  ok    mt76 mt7615 hex.h patch 001 kept
+  ok    mac80211 key/restart fix subsys/520
+  ok    mac80211 key/restart fix subsys/521
+  ok    mac80211 key/restart fix subsys/522
+  ok    mac80211 key/restart fix subsys/523
+  ok    mac80211 key/restart fix subsys/524
+  ok    mac80211 key/restart fix subsys/525
+  ok    mac80211 repeated ADDBA patch (subsys/515)
+  ok    MediaTek eth/WED fix 999-9916
+  ok    MediaTek eth/WED fix 999-9918
+  ok    MediaTek eth/WED fix 999-9920
+  ok    MediaTek eth/WED fix 999-9921
+  ok    MediaTek eth/WED fix 999-9923
+  ok    MediaTek eth/WED fix 999-9925
+  ok    mt7622 config-7.3 sets HZ_1000
+  ok    .config: all packages PIE (PKG_ASLR_PIE_ALL=y)
+  ok    busybox security backports (patches/010..017)
+  ok    netifd 2026-11-23
+  ok    feed: expat 2.8.5
+  ok    feed: adblock 4.5.11
+  ok    feed: vsftpd GCC 15 TLS callback fix
+  ok    feed: unbound adds each LAN/WAN subnet once (f291e5138), odhcpd.uc unchanged
+  ok    feed: luci-app-unbound Save & Apply fix
+  ok    feed: luci-app-adblock synced (allowurl)
+  ok    mediatek audsys power-domain removal patch (patches-7.3/990)
+  ok    L2 bridge offload kernel patches are NOT in the tree
+[pre] E8450 profile
+  ok    device profile linksys_e8450-ubi exists
+  ok    device tree linksys e8450 ubi
+  ok    device tree linksys e8450 (stock layout)
+[pre] feeds and extra packages
+  ok    feed luci installed
+  ok    feed package chrony
+  ok    feed package vsftpd
+  ok    feed package usbutils
+  ok    feed package adblock
+  ok    feed package unbound
+  ok    feed package ksmbd-tools
+  ok    feed package luci-app-ksmbd
+  ok    feed package luci-app-adblock
+  ok    feed package luci-app-unbound
+  ok    base package e2fsprogs
+  ok    unbound package ships the ucode odhcpd integration (odhcpd.uc)
+  ok    extra package qosmate (pinned) in package/
+  ok    extra package luci-app-qosmate (pinned) in package/
+  ok    qosmate backend stamped VERSION="1.9.0" / release
+  ok    qosmate frontend stamped UI_VERSION 1.9.0 / release
+  ok    extra package luci-app-temp-status (pinned) in package/
+[pre] .config after defconfig
+  ok    testing kernel selected in .config
+  ok    device linksys_e8450-ubi selected
+  ok    requested package luci selected
+  ok    requested package block-mount selected
+  ok    requested package e2fsprogs selected
+  ok    requested package kmod-fs-ext4 selected
+  ok    requested package kmod-usb-storage-uas selected
+  ok    requested package kmod-usb2 selected
+  ok    requested package kmod-usb3 selected
+  ok    requested package usbutils selected
+  ok    requested package luci-app-ksmbd selected
+  ok    requested package vsftpd selected
+  ok    requested package luci-app-adblock selected
+  ok    requested package luci-app-unbound selected
+  ok    requested package unbound-anchor selected
+  ok    requested package unbound-checkconf selected
+  ok    requested package unbound-control selected
+  ok    requested package chrony selected
+  ok    requested package luci-app-qosmate selected
+  ok    requested package luci-app-temp-status selected
+  ok    requested package iperf3 selected
+  ok    dependency jq pulled in
+  ok    dependency coreutils-sleep pulled in
+  ok    dependency odhcpd pulled in
+  ok    dependency ucode pulled in
+  ok    dependency ucode-mod-fs pulled in
+  ok    dependency ucode-mod-ubus pulled in
+  ok    dependency ucode-mod-uci pulled in
+  ok    dependency unbound-daemon pulled in
+  ok    dependency adblock pulled in
+  ok    dependency ksmbd-server pulled in
+  ok    dependency kmod-fs-ksmbd pulled in
+  ok    dependency qosmate pulled in
+  ok    dependency lua pulled in
+  ok    dependency luci-lib-jsonc pulled in
+  ok    dependency ip-full pulled in
+  ok    dependency tc-full pulled in
+  ok    dependency kmod-sched-cake pulled in
+  ok    dependency kmod-ifb pulled in
+  ok    dependency kmod-sched-ctinfo pulled in
+  ok    dependency kmod-netem pulled in
+  ok    dependency kmod-veth pulled in
+  ok    dependency kmod-sched-red pulled in
+  ok    dependency kmod-sched pulled in
+  ok    dependency libunbound pulled in
+  ok    dnsmasq is NOT selected (any variant)
+  ok    odhcpd-ipv6only is NOT selected (full odhcpd instead)
+  ok    ip-tiny not selected alongside ip-full
+  ok    tc-tiny not selected alongside tc-full
+  info  selected packages: 250 (incl. defaults); kmod/lib counts are not checked
+
+ALL CHECKS PASSED (pre)

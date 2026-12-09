@@ -1,0 +1,146 @@
+[post] build output
+  ok    sysupgrade image: bin/targets/mediatek/mt7622/openwrt-mediatek-mt7622-linksys_e8450-ubi-squashfs-sysupgrade.itb
+  ok    image is larger than 4 MB
+  info  6661631fd9b6053e7120aa3eee8691a6ded9ee8ee20e207c8944951e882553d4  openwrt-mediatek-mt7622-linksys_e8450-ubi-squashfs-sysupgrade.itb
+[post] package manifest (bin/targets/mediatek/mt7622/openwrt-mediatek-mt7622-linksys_e8450-ubi.manifest)
+  ok    manifest has luci
+  ok    manifest has block-mount
+  ok    manifest has e2fsprogs
+  ok    manifest has kmod-fs-ext4
+  ok    manifest has kmod-usb-storage-uas
+  ok    manifest has kmod-usb2
+  ok    manifest has kmod-usb3
+  ok    manifest has usbutils
+  ok    manifest has luci-app-ksmbd
+  ok    manifest has vsftpd
+  ok    manifest has luci-app-adblock
+  ok    manifest has luci-app-unbound
+  ok    manifest has unbound-anchor
+  ok    manifest has unbound-checkconf
+  ok    manifest has unbound-control
+  ok    manifest has chrony
+  ok    manifest has luci-app-qosmate
+  ok    manifest has luci-app-temp-status
+  ok    manifest has iperf3
+  ok    manifest has jq
+  ok    manifest has coreutils-sleep
+  ok    manifest has odhcpd
+  ok    manifest has ucode
+  ok    manifest has ucode-mod-fs
+  ok    manifest has ucode-mod-ubus
+  ok    manifest has ucode-mod-uci
+  ok    manifest has unbound-daemon
+  ok    manifest has adblock
+  ok    manifest has ksmbd-server
+  ok    manifest has kmod-fs-ksmbd
+  ok    manifest has qosmate
+  ok    manifest has lua
+  ok    manifest has luci-lib-jsonc
+  ok    manifest has ip-full
+  ok    manifest has tc-full
+  ok    manifest has kmod-sched-cake
+  ok    manifest has kmod-ifb
+  ok    manifest has kmod-sched-ctinfo
+  ok    manifest has kmod-netem
+  ok    manifest has kmod-veth
+  ok    manifest has kmod-sched-red
+  ok    manifest has kmod-sched
+  ok    manifest has libunbound
+  ok    manifest has fitblk
+  ok    manifest has kmod-mt7915e
+  ok    manifest has kmod-mt7915-firmware
+  ok    manifest has kmod-mt7622-firmware
+  ok    manifest has kmod-usb3
+  ok    manifest has uboot-envtools
+  ok    manifest has NO dnsmasq
+  ok    manifest has NO odhcpd-ipv6only
+  ok    kernel in manifest is 7.3
+  info  kernel - 7.3.8~1c9532d8488223405aefbf9c14a1dfab-r1
+  info  235 packages in image
+[src] prepared kernel source (build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8)
+  ok    kernel source is 7.3.8
+  ok    mt7622 SoC device tree include
+  ok    mt6380 PMIC device tree include
+  ok    uImage.FIT block driver (fitblk, UBI boot: root=/dev/fit0)
+  ok    mtk bad block management (mtk_bmt)
+  ok    mtk_eth_soc driver
+  ok    mtk_wed driver (WED)
+  ok    mt7530/mt7531 DSA driver
+  ok    spi-mtk-snfi driver (SPI NAND)
+  ok    mediatek PCIe (gen2) driver
+  ok    RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)
+  ok    MT7622 audsys power domain is NOT in mtk-scpsys.c (its HIF1 bus protect would gate the USB controller)
+  ok    xHCI host driver is the upstream 7.3 one (dynamic DCBAA, ctx_array)
+  ok    L2 bridge offload is NOT in this kernel (router build, flow offload stays as in 7.3.7)
+  ok    AN8855 DSA driver left out
+[cfg] final kernel .config (build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/.config)
+  ok    kernel .config is for 7.3
+  ok    CONFIG_ARCH_MEDIATEK=y
+  ok    CONFIG_COMMON_CLK_MT7622=y
+  ok    CONFIG_PINCTRL_MT7622=y
+  ok    CONFIG_SERIAL_8250_MT6577=y
+  ok    CONFIG_MTK_SCPSYS_PM_DOMAINS=y
+  ok    CONFIG_MTK_PMIC_WRAP=y
+  ok    CONFIG_REGULATOR_MT6380=y
+  ok    CONFIG_MTK_THERMAL=y
+  ok    CONFIG_ARM_MEDIATEK_CPUFREQ=y
+  ok    CONFIG_NET_MEDIATEK_SOC=y
+  ok    CONFIG_NET_MEDIATEK_SOC_WED=y
+  ok    CONFIG_NET_DSA_MT7530=y
+  ok    CONFIG_NET_DSA_MT7530_MDIO=y
+  ok    CONFIG_MEDIATEK_GE_PHY=y
+  ok    CONFIG_PCIE_MEDIATEK=y
+  ok    CONFIG_PHY_MTK_TPHY=y
+  ok    CONFIG_SPI_MT65XX=y
+  ok    CONFIG_SPI_MTK_SNFI=y
+  ok    CONFIG_MTD_SPI_NAND=y
+  ok    CONFIG_MTD_NAND_ECC_MEDIATEK=y
+  ok    CONFIG_MTD_NAND_MTK_BMT=y
+  ok    CONFIG_MTD_UBI=y
+  ok    CONFIG_MTD_UBI_BLOCK=y
+  ok    CONFIG_MTD_UBI_NVMEM=y
+  ok    CONFIG_MTD_SPLIT_FIT_FW=y
+  ok    CONFIG_UIMAGE_FIT_BLK=y
+  ok    CONFIG_NVMEM_MTK_EFUSE=y
+  ok    CONFIG_MEDIATEK_WATCHDOG=y
+  ok    CONFIG_MTK_HSDMA=y
+  ok    CONFIG_MTK_NET_PHYLIB or built-in Mediatek PHY support present
+  ok    kernel timer HZ=1000 (CONFIG_HZ_1000=y, CONFIG_HZ=1000)
+  ok    NO_HZ unchanged (NO_HZ_IDLE=y, no NO_HZ_FULL)
+  ok    no leftover symbol of the left-out Airoha drivers
+[post] PIE: ELF e_type (byte 16) must be 3 (DYN), 2 is EXEC
+  ok    usr/sbin/unbound is PIE (e_type=3)
+  ok    usr/sbin/vsftpd is PIE (e_type=3)
+  ok    usr/sbin/chronyd is PIE (e_type=3)
+  ok    usr/bin/iperf3 is PIE (e_type=3)
+  info  non-PIE ELF executables left in the rootfs: 
+[post] rootfs contents (build_dir/target-aarch64_cortex-a53_musl/root-mediatek) - warnings only
+  ok    kernel modules are 7.3.8
+  ok    unbound odhcpd.uc
+  ok    odhcpd daemon
+  ok    NO dnsmasq binary
+  ok    qosmate init stamped 1.9.0
+  ok    qosmate frontend stamped 1.9.0
+  ok    qosmate script
+  ok    qosmate init script
+  ok    qosmate default config
+  ok    unbound daemon
+  ok    unbound-control
+  ok    unbound-checkconf
+  ok    unbound-anchor
+  ok    chronyd
+  ok    vsftpd
+  ok    ksmbd.mountd
+  ok    ksmbd.tools (libexec)
+  ok    lsusb
+  ok    lsusb-usbutils (libexec)
+  ok    e2fsck
+  ok    block (block-mount)
+  ok    fitblk (UBI FIT boot)
+  ok    temp-status rpcd script
+  ok    ext4 built into the kernel
+  ok    usb-storage-uas module
+  ok    mt7915e module
+  ok    sch_cake module
+
+ALL CHECKS PASSED (post)

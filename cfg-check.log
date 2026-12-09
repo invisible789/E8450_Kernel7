@@ -1,0 +1,37 @@
+[cfg] final kernel .config (build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/.config)
+  ok    kernel .config is for 7.3
+  ok    CONFIG_ARCH_MEDIATEK=y
+  ok    CONFIG_COMMON_CLK_MT7622=y
+  ok    CONFIG_PINCTRL_MT7622=y
+  ok    CONFIG_SERIAL_8250_MT6577=y
+  ok    CONFIG_MTK_SCPSYS_PM_DOMAINS=y
+  ok    CONFIG_MTK_PMIC_WRAP=y
+  ok    CONFIG_REGULATOR_MT6380=y
+  ok    CONFIG_MTK_THERMAL=y
+  ok    CONFIG_ARM_MEDIATEK_CPUFREQ=y
+  ok    CONFIG_NET_MEDIATEK_SOC=y
+  ok    CONFIG_NET_MEDIATEK_SOC_WED=y
+  ok    CONFIG_NET_DSA_MT7530=y
+  ok    CONFIG_NET_DSA_MT7530_MDIO=y
+  ok    CONFIG_MEDIATEK_GE_PHY=y
+  ok    CONFIG_PCIE_MEDIATEK=y
+  ok    CONFIG_PHY_MTK_TPHY=y
+  ok    CONFIG_SPI_MT65XX=y
+  ok    CONFIG_SPI_MTK_SNFI=y
+  ok    CONFIG_MTD_SPI_NAND=y
+  ok    CONFIG_MTD_NAND_ECC_MEDIATEK=y
+  ok    CONFIG_MTD_NAND_MTK_BMT=y
+  ok    CONFIG_MTD_UBI=y
+  ok    CONFIG_MTD_UBI_BLOCK=y
+  ok    CONFIG_MTD_UBI_NVMEM=y
+  ok    CONFIG_MTD_SPLIT_FIT_FW=y
+  ok    CONFIG_UIMAGE_FIT_BLK=y
+  ok    CONFIG_NVMEM_MTK_EFUSE=y
+  ok    CONFIG_MEDIATEK_WATCHDOG=y
+  ok    CONFIG_MTK_HSDMA=y
+  ok    CONFIG_MTK_NET_PHYLIB or built-in Mediatek PHY support present
+  ok    kernel timer HZ=1000 (CONFIG_HZ_1000=y, CONFIG_HZ=1000)
+  ok    NO_HZ unchanged (NO_HZ_IDLE=y, no NO_HZ_FULL)
+  ok    no leftover symbol of the left-out Airoha drivers
+
+ALL CHECKS PASSED (cfg)
