@@ -1,0 +1,148 @@
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index 7e7e852571..9179fdeca6 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -8,9 +8,9 @@ PKG_LICENSE_FILES:=
+ 
+ PKG_SOURCE_URL:=https://github.com/openwrt/mt76
+ PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_DATE:=2026-12-06
+-PKG_SOURCE_VERSION:=ddead0a725dee429bfd4a07be0402c880325ae27
+-PKG_MIRROR_HASH:=aab3c62d21269788605a21b6834996a3616137c907a8e8c8143e5e5db2075246
++PKG_SOURCE_DATE:=2026-12-08
++PKG_SOURCE_VERSION:=e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97
++PKG_MIRROR_HASH:=3d5fc3419776b31be6b85db83ad4114d7607d49806617e709b6ad55464e2b60a
+ 
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ PKG_USE_NINJA:=0
+@@ -414,6 +414,10 @@ ifdef CONFIG_PACKAGE_MAC80211_MESH
+   NOSTDINC_FLAGS += -DCONFIG_MAC80211_MESH
+ endif
+ 
++ifdef CONFIG_PACKAGE_MAC80211_DEBUGFS
++  NOSTDINC_FLAGS += -DCONFIG_MAC80211_DEBUGFS
++endif
++
+ ifdef CONFIG_PACKAGE_CFG80211_TESTMODE
+   NOSTDINC_FLAGS += -DCONFIG_NL80211_TESTMODE
+   PKG_MAKE_FLAGS += CONFIG_NL80211_TESTMODE=y
+diff --git a/package/kernel/mt76/patches/010-revert-mt7915-drop-32MiB-txq-memory-limit.patch b/package/kernel/mt76/patches/010-revert-mt7915-drop-32MiB-txq-memory-limit.patch
+new file mode 100644
+index 0000000000..9b9b8a486f
+--- /dev/null
++++ b/package/kernel/mt76/patches/010-revert-mt7915-drop-32MiB-txq-memory-limit.patch
+@@ -0,0 +1,22 @@
++From: Imran <invisible789@users.noreply.github.com>
++Subject: [PATCH] Revert "wifi: mt76: mt7915: drop the 32 MiB txq memory limit without DBDC"
++
++This reverts mt76 commit 14f7882a5970. The commit leaves the TXQ memory
++limit to the wifi-scripts of OpenWrt main (txq.uc, e04d3e78bf), which
++this build does not have. Without the revert mac80211 falls back to its
++4 MiB default on MT7986.
++---
++diff --git a/mt7915/init.c b/mt7915/init.c
++index f5f7ff56..9a89e36b 100644
++--- a/mt7915/init.c
+++++ b/mt7915/init.c
++@@ -462,6 +462,9 @@ mt7915_init_wiphy(struct mt7915_phy *phy)
++ 
++ 	hw->max_tx_fragments = 4;
++ 
+++	if (!phy->dev->dbdc_support)
+++		wiphy->txq_memory_limit = 32 << 20; /* 32 MiB */
+++
++ 	if (phy->mt76->cap.has_2ghz) {
++ 		phy->mt76->sband_2g.sband.ht_cap.cap |=
++ 			IEEE80211_HT_CAP_LDPC_CODING |
+diff --git a/package/kernel/mt76/patches/011-revert-mt7915-csa-beacon-update.patch b/package/kernel/mt76/patches/011-revert-mt7915-csa-beacon-update.patch
+new file mode 100644
+index 0000000000..abd991c677
+--- /dev/null
++++ b/package/kernel/mt76/patches/011-revert-mt7915-csa-beacon-update.patch
+@@ -0,0 +1,19 @@
++From: Imran <invisible789@users.noreply.github.com>
++Subject: [PATCH] Revert "wifi: mt76: mt7915: take the beacons of a running channel switch"
++
++This reverts mt76 commit 5f64235a. NL80211_EXT_FEATURE_CSA_BEACON_UPDATE
++comes from mac80211 patches of OpenWrt main that this build does not
++carry.
++---
++diff --git a/mt7915/init.c b/mt7915/init.c
++index 9a89e36b..b4847263 100644
++--- a/mt7915/init.c
+++++ b/mt7915/init.c
++@@ -441,7 +441,6 @@ mt7915_init_wiphy(struct mt7915_phy *phy)
++ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_FILS_DISCOVERY);
++ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_ACK_SIGNAL_SUPPORT);
++ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_CAN_REPLACE_PTK0);
++-	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_CSA_BEACON_UPDATE);
++ 
++ 	if (!is_mt7915(&dev->mt76))
++ 		wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_STA_TX_PWR);
+diff --git a/package/kernel/mt76/patches/012-revert-mt7996-mscs-no-flow-learn.patch b/package/kernel/mt76/patches/012-revert-mt7996-mscs-no-flow-learn.patch
+new file mode 100644
+index 0000000000..9565ca8d4b
+--- /dev/null
++++ b/package/kernel/mt76/patches/012-revert-mt7996-mscs-no-flow-learn.patch
+@@ -0,0 +1,61 @@
++From: Imran <invisible789@users.noreply.github.com>
++Subject: [PATCH] Revert "wifi: mt76: mt7996: mark the 802.3 frames that MSCS does not learn"
++
++This reverts mt76 commit 7c9daa3c. ieee80211_rx_status.no_flow_learn
++comes from mac80211 patches of OpenWrt main that this build does not
++carry.
++---
++diff --git a/mac80211.c b/mac80211.c
++index 722e2c02..204dc060 100644
++--- a/mac80211.c
+++++ b/mac80211.c
++@@ -1416,7 +1416,6 @@ mt76_rx_convert(struct mt76_dev *dev, struct sk_buff *skb,
++ 	status->rate_idx = mstat.rate_idx;
++ 	status->nss = mstat.nss;
++ 	status->band = mstat.band;
++-	status->no_flow_learn = mstat.no_flow_learn;
++ 	status->chains = mstat.chains;
++ 	status->ampdu_reference = mstat.ampdu_ref;
++ 	status->device_timestamp = mstat.timestamp;
++diff --git a/mt76.h b/mt76.h
++index 1a41445e..d568fc9f 100644
++--- a/mt76.h
+++++ b/mt76.h
++@@ -814,7 +814,6 @@ struct mt76_rx_status {
++ 
++ 	u8 phy_idx:2;
++ 	u8 aggr:1;
++-	u8 no_flow_learn:1;
++ 	u8 qos_ctl;
++ 	u16 seqno;
++ 
++diff --git a/mt7996/mac.c b/mt7996/mac.c
++index 0a012d5f..57d00e80 100644
++--- a/mt7996/mac.c
+++++ b/mt7996/mac.c
++@@ -331,15 +331,6 @@ mt7996_wed_check_ppe(struct mt7996_dev *dev, struct mt76_queue *q,
++ 				 msta_link->wcid.idx);
++ }
++ 
++-static bool mt7996_mac_rx_no_flow_learn(__le16 fc, u8 qos_ctl)
++-{
++-	u8 ack_policy = qos_ctl & IEEE80211_QOS_CTL_ACK_POLICY_MASK;
++-
++-	return !ieee80211_is_data_qos(fc) ||
++-	       (qos_ctl & IEEE80211_QOS_CTL_TID_MASK) >= IEEE80211_NUM_UPS ||
++-	       ack_policy == IEEE80211_QOS_CTL_ACK_POLICY_NOACK;
++-}
++-
++ static int
++ mt7996_mac_fill_rx(struct mt7996_dev *dev, enum mt76_rxq_id q,
++ 		   struct sk_buff *skb, u32 *info)
++@@ -626,9 +617,6 @@ mt7996_mac_fill_rx(struct mt7996_dev *dev, enum mt76_rxq_id q,
++ 		skb_set_mac_header(skb, (unsigned char *)hdr - skb->data);
++ 	} else {
++ 		status->flag |= RX_FLAG_8023;
++-		if (rxd1 & MT_RXD1_NORMAL_GROUP_4)
++-			status->no_flow_learn =
++-				mt7996_mac_rx_no_flow_learn(fc, qos_ctl);
++ 		mt7996_wed_check_ppe(dev, &dev->mt76.q_rx[q], msta, skb,
++ 				     *info);
++ 		mt76_npu_check_ppe(&dev->mt76, skb, *info);

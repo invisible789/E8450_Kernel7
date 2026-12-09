@@ -95,6 +95,8 @@ jobs:
           git commit -q -m "busybox security backports, netifd 2026-11-23 (vendored patch)"
           git apply --index --whitespace=nowarn ../bundle/patches/07-*.patch
           git commit -q -m "mt76 ddead0a (2026-12-06), mac80211 key/restart fixes 520-525 (vendored patch)"
+          git apply --index --whitespace=nowarn ../bundle/patches/08-*.patch
+          git commit -q -m "mt76 pending-2026-12-08 (e64dbfa) minus three commits that need OpenWrt main (vendored patch)"
           # Linux 7.3.8 hash: patch 01 carries a placeholder; take the value from kernel.org's signed sha256sums.asc
           KV=$(sed -n 's/^LINUX_VERSION-7.3 = \.//p' target/linux/generic/kernel-7.3)
           curl -fsSL --retry 5 -o ../sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc

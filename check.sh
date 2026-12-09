@@ -87,7 +87,9 @@ pre)
   chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
   chk "linux-7.3.8 hash resolved (no placeholder left)" bash -c 'grep -qE "^LINUX_KERNEL_HASH-7.3.8 = [0-9a-f]{64}$" target/linux/generic/kernel-7.3'
   chk "tg3 backport 791 dropped (in 7.3.8 stable)" bash -c '! ls target/linux/generic/backport-7.3/791-v7.4-tg3-* >/dev/null 2>&1'
-  chk "mt76 is 2026-12-06 (ddead0a), hash pinned" bash -c 'grep -q "PKG_SOURCE_VERSION:=ddead0a725dee429bfd4a07be0402c880325ae27" package/kernel/mt76/Makefile && grep -q "PKG_MIRROR_HASH:=aab3c62d21269788605a21b6834996a3616137c907a8e8c8143e5e5db2075246" package/kernel/mt76/Makefile'
+  chk "mt76 is pending-2026-12-08 (e64dbfa), hash pinned (same as OpenWrt main a09ffc456d)" bash -c 'grep -q "PKG_SOURCE_VERSION:=e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97" package/kernel/mt76/Makefile && grep -q "PKG_MIRROR_HASH:=3d5fc3419776b31be6b85db83ad4114d7607d49806617e709b6ad55464e2b60a" package/kernel/mt76/Makefile'
+  for n in 010 011 012; do chk "mt76 revert patch $n (needs OpenWrt main, not taken)" has_glob "package/kernel/mt76/patches/$n-revert-*"; done
+  chk "mt76 mt7615 hex.h patch 001 kept" has_glob "package/kernel/mt76/patches/001-mt7615-include-linux-hex.h-for-mac_pton.patch"
   for n in 520 521 522 523 524 525; do chk "mac80211 key/restart fix subsys/$n" has_glob "package/kernel/mac80211/patches/subsys/$n-wifi-mac80211-*"; done
   chk "mac80211 repeated ADDBA patch (subsys/515)" has_glob 'package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request*'
   for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
