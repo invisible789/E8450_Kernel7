@@ -1,0 +1,18 @@
+[src] prepared kernel source (build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8)
+  ok    kernel source is 7.3.8
+  ok    mt7622 SoC device tree include
+  ok    mt6380 PMIC device tree include
+  ok    uImage.FIT block driver (fitblk, UBI boot: root=/dev/fit0)
+  ok    mtk bad block management (mtk_bmt)
+  ok    mtk_eth_soc driver
+  ok    mtk_wed driver (WED)
+  ok    mt7530/mt7531 DSA driver
+  ok    spi-mtk-snfi driver (SPI NAND)
+  ok    mediatek PCIe (gen2) driver
+  ok    RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)
+  ok    MT7622 audsys power domain is NOT in mtk-scpsys.c (its HIF1 bus protect would gate the USB controller)
+  ok    xHCI host driver is the upstream 7.3 one (dynamic DCBAA, ctx_array)
+  ok    L2 bridge offload is NOT in this kernel (router build, flow offload stays as in 7.3.7)
+  ok    AN8855 DSA driver left out
+
+ALL CHECKS PASSED (src)

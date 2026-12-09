@@ -1,0 +1,34 @@
+run 48396819658 device=linksys_e8450-ubi dry_run=true
+openwrt: 899e928421cf1f6c729db32fc10816720cc98f16 2026-10-11 mwlwifi: fix 802.11w and WPA3 on 88W8964
+patch: 01-openwrt-899e928-linux-7.3.8.patch sha256 4082aa9cef3756238941940ca57f8001571c72e61954966f6dc0eac623bfec5c
+patch: 02-mediatek-mt7622-linux-7.3.7.patch sha256 195ed1b05bd95a3be0532f885c64eab91bc1e89c5728d238b7b77ca823034e55
+patch: 03-mediatek-mt7622-no-audsys-power-domain.patch sha256 9ea8da8f972c0cc582670c2ffd8e843e7aceaf8b93613a8dfa0f0d8e279a8cce
+patch: 04-mt76-mac80211-mtk-eth-wed-fixes.patch sha256 3c1c765ff4e08fdaaf38efa6920c5de7bee67b0c1c9d51e773cc4898cd7c46f3
+patch: 05-mediatek-mt7622-hz-1000.patch sha256 9170acef63b8c181446e73756b593435fb198ed34e276a2a57f0f4bd41c5109c
+patch: 06-busybox-security-netifd-2026-11-23.patch sha256 244416c65b59c753b613dc51eeefc03af6c9d8e20a0e85653769861b3b917615
+patch: 07-mt76-ddead0a-mac80211-key-fixes.patch sha256 7c70f9270dad1e07d5858035766daa661b8226d2dc23132913fa835709182ed7
+patch: 08-mt76-pending-e64dbfa-minus-3.patch sha256 1719519c98b817130fc33eec1f6db2b42a521672389944d6087a773677621814
+patch: feeds sha256 
+gpg: Signature made Sun Dec  6 04:35:15 2026 UTC
+gpg:                using RSA key B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1
+gpg: Good signature from "Kernel.org checksum autosigner <autosigner@kernel.org>" [unknown]
+gpg: WARNING: This key is not certified with a trusted signature!
+gpg:          There is no indication that the signature belongs to the owner.
+Primary key fingerprint: B886 8C80 BA62 A1FF FAF5  FDA9 632D 3A06 589D A6B1
+source commit: a476ba37836a3f44c38618316cc4849fe1d61bc6 kernel-7.3: linux-7.3.8.tar.xz sha256 from kernel.org sha256sums.asc
+LINUX_VERSION-7.3 = .8
+LINUX_KERNEL_HASH-7.3.8 = 92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
+feed patch: luci <- luci-adblock-unbound.patch sha256 6eb298502b1302c133a63fb0e520eaa01cf4f4b88c8f43e2258ec06652a67d3e
+feed patch: packages <- packages-expat-unbound-adblock-vsftpd.patch sha256 257be7f74f4169002dee78b3a49978b544e059dbb3affb503890b9e95c5d1dbb
+feed luci: 50e4585f1064f27edb054f7469d6751e3b5fef1b 2026-11-29
+feed packages: 76d86ee2c6bb0198674b80acf12d9d28f4301fa5 2026-11-28
+qosmate: ad5ef37a6b38b651849eccb33670a5398e06c876 2026-03-07 Implement autorate status reporting
+luci-app-qosmate: f37bc15498f7cbe3cd2cb912d1133551c9a5a738 2026-02-22 Add read permission for cake_type in qosmate.json
+luci-app-temp-status: 6d127817d92d758e35617620f9567a1336f5f8a5 2026-09-16 Merge pull request #29 from projectaccc/tr-translation
+stamped backend: 9:VERSION="1.9.0"
+stamped backend: 10:UPD_CHANNEL="release"
+stamped frontend: 11:const UI_VERSION = '1.9.0';
+stamped frontend: 12:const UI_UPD_CHANNEL = 'release';
+CONFIG_LINUX_7_3=y
+CONFIG_TESTING_KERNEL=y
+KD=build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8
