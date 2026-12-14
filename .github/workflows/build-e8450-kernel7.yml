@@ -156,6 +156,10 @@ jobs:
           clone_pin https://github.com/hudra0/qosmate qosmate "$QOSMATE_SHA"
           clone_pin https://github.com/hudra0/luci-app-qosmate luci-app-qosmate "$LUCI_QOSMATE_SHA"
           clone_pin https://github.com/gSpotx2f/luci-app-temp-status luci-app-temp-status "$TEMP_STATUS_SHA"
+          # our packaging for the qosmate pair (pkgfiles/): the full v1.10 layout, luci.qosmate_stats, first-boot registry
+          cp -a ../bundle/pkgfiles/qosmate/. package/qosmate/
+          cp -a ../bundle/pkgfiles/luci-app-qosmate/. package/luci-app-qosmate/
+          echo "qosmate packaging: pkgfiles/ (Makefile sha256 $(sha256sum package/qosmate/Makefile | cut -c1-16), luci $(sha256sum package/luci-app-qosmate/Makefile | cut -c1-16))" | tee -a ../sources.txt
 
       - name: Stamp qosmate version strings (the edit the qosmate updater applies at install time)
         working-directory: openwrt

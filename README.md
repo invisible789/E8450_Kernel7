@@ -3,7 +3,7 @@
 Experimental OpenWrt image for the **Linksys E8450 / Belkin RT3200** (mediatek/mt7622) on **Linux 7.3.8**, built the same way as
 `Z240_Kernel7` and `Mt6000_Kernel7`: a pinned OpenWrt commit, vendored patches, `CONFIG_TESTING_KERNEL=y`, GitHub Actions.
 Package set and DHCP/DNS layout are those of `E8450_Custom_Build` (v4): luci, USB storage, ksmbd, vsftpd, chrony, adblock, Unbound,
-qosmate (v1.9.0, stamped), temp-status, odhcpd without dnsmasq, jq and coreutils-sleep.
+qosmate (v1.10.0, stamped, packaged by `pkgfiles/`), temp-status, odhcpd without dnsmasq, jq and coreutils-sleep.
 
 | File | Purpose |
 |---|---|
@@ -19,6 +19,7 @@ qosmate (v1.9.0, stamped), temp-status, odhcpd without dnsmasq, jq and coreutils
 | `patches/09-*` | From OpenWrt main (same pin otherwise): **dropbear 2026.95** (CVE-2026-146431) with `8e7c59532f` (root `authorized_keys` permissions checked again), **OpenSSL 3.5.10** (CVE-2026-35190, CVE-2026-84785, CVE-2026-84786), netifd 2026-12-12 and odhcp6c 2026-12-11 (on-link IPv6 prefix routes on point-to-point links such as PPPoE), ubox 2026-12-12 (logread hangs), ucode 2026-11-30 (ubus leaks), uci 2026-03-12, ubus 2026-11-23 |
 | `patches/feeds/packages-*` | Applied to the pinned packages feed: expat 2.8.5 (CVE-2026-93990, CVE-2026-47759), adblock 4.5.11, vsftpd 3.0.5-r10 (GCC 15 TLS callback prototype), **unbound 1.26.3** (11 CVEs, CVE-2026-129515 to CVE-2026-137154) with `f291e5138` (each LAN/WAN subnet once; **not** `fc8a036aa`, which needs the newer odhcpd) |
 | `patches/feeds/luci-*` | Applied to the pinned LuCI feed: luci-app-adblock synced with adblock 4.5.11 (`8906475d0f`), luci-app-unbound Save & Apply fix on the zone details page (`34bbdaaacc`) and reload instead of stop on zone apply (`208f3a90e8`), luci-app-ksmbd from LuCI master (Users tab for ksmbd-only users, FolderSelect, permissions widget) with the luci-base `widgets.js` it needs |
+| `pkgfiles/` | Our packaging of **qosmate v1.10.0** and luci-app-qosmate v1.10.0. The qosmate repo's `Makefile` still says 0.5.48 and installs only 4 files, and luci-app-qosmate's misses `luci.qosmate_stats`, so on its first start qosmate found files missing and fetched that version from GitHub. `pkgfiles/qosmate/Makefile` installs every file the v1.10.0 start check lists, in the new `/usr/lib/qosmate` layout, and `95-qosmate-registry` (uci-defaults) removes old `/etc` layout files a kept-settings flash restored and writes the md5 registry, so nothing is fetched |
 | `e8450.diffconfig` | Packages, plus **`PKG_ASLR_PIE_ALL`** (every package built as PIE) and **iperf3** |
 | `check.sh` | Pre / src / cfg / post checks (patch set, kernel sources, E8450 kernel options, manifest, rootfs) |
 | `.github/workflows/build-e8450-kernel7.yml` | `dry_run=true`: patches, feeds, defconfig, source download, kernel prepare, config checks, real kernel + dtb + mac80211/mt76 compile; `false`: full build |

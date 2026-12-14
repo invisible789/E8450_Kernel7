@@ -127,8 +127,10 @@ pre)
   chk "unbound package ships the ucode odhcpd integration (odhcpd.uc)" test -f feeds/packages/net/unbound/files/odhcpd.uc
   chk "extra package qosmate (pinned) in package/" test -f package/qosmate/Makefile
   chk "extra package luci-app-qosmate (pinned) in package/" test -f package/luci-app-qosmate/Makefile
-  chk "qosmate backend stamped VERSION=\"1.9.0\" / release" bash -c 'grep -q "^VERSION=\"1.9.0\"$" package/qosmate/etc/init.d/qosmate && grep -q "^UPD_CHANNEL=\"release\"$" package/qosmate/etc/init.d/qosmate'
-  chk "qosmate frontend stamped UI_VERSION 1.9.0 / release" bash -c "grep -q \"^const UI_VERSION = '1.9.0';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js && grep -q \"^const UI_UPD_CHANNEL = 'release';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js"
+  chk "qosmate packaged by pkgfiles/ (v1.10 layout, first-boot registry)" bash -c 'grep -q "^PKG_VERSION:=1.10.0$" package/qosmate/Makefile && test -x package/qosmate/files/95-qosmate-registry && test -f package/qosmate/usr/lib/qosmate/qosmate-lib-tc.sh'
+  chk "luci-app-qosmate installs luci.qosmate_stats" grep -q "luci.qosmate_stats" package/luci-app-qosmate/Makefile
+  chk "qosmate backend stamped VERSION=\"1.10.0\" / release" bash -c 'grep -q "^VERSION=\"1.10.0\"$" package/qosmate/etc/init.d/qosmate && grep -q "^UPD_CHANNEL=\"release\"$" package/qosmate/etc/init.d/qosmate'
+  chk "qosmate frontend stamped UI_VERSION 1.10.0 / release" bash -c "grep -q \"^const UI_VERSION = '1.10.0';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js && grep -q \"^const UI_UPD_CHANNEL = 'release';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js"
   chk "extra package luci-app-temp-status (pinned) in package/" test -f package/luci-app-temp-status/Makefile
   if [ -f .config ]; then
     echo "[pre] .config after defconfig"
@@ -190,11 +192,16 @@ post)
     soft "unbound odhcpd.uc"         test -x "$root/usr/lib/unbound/odhcpd.uc"
     soft "odhcpd daemon"             test -x "$root/usr/sbin/odhcpd"
     soft "NO dnsmasq binary"         bash -c '! test -e "'"$root"'/usr/sbin/dnsmasq"'
-    soft "qosmate init stamped 1.9.0" bash -c 'grep -q "^VERSION=\"1.9.0\"$" "'"$root"'/etc/init.d/qosmate"'
-    soft "qosmate frontend stamped 1.9.0" grep -qF "const UI_VERSION = '1.9.0';" "$root/www/luci-static/resources/view/qosmate/settings.js"
-    soft "qosmate script"            test -f "$root/etc/qosmate.sh"
-    soft "qosmate init script"       test -f "$root/etc/init.d/qosmate"
-    soft "qosmate default config"    test -f "$root/etc/config/qosmate"
+    chk "qosmate init stamped 1.10.0" bash -c 'grep -q "^VERSION=\"1.10.0\"$" "'"$root"'/etc/init.d/qosmate"'
+    chk "qosmate frontend stamped 1.10.0" grep -qF "const UI_VERSION = '1.10.0';" "$root/www/luci-static/resources/view/qosmate/settings.js"
+    echo "[post] qosmate: every file the start check of the packaged release looks for is in the image (else it fetches from GitHub)"
+    qm_files=$( _NL_='
+'; eval "$(sed -n '/^### Local paths/,/^# Silence shellcheck/p' "$root/etc/init.d/qosmate")"; for f in $QOSMATE_GEN_FILES_BACKEND $QOSMATE_EXTRA_FILES_BACKEND $QOSMATE_GEN_FILES_FRONTEND $QOSMATE_JS_FILES_FRONTEND $QOSMATE_EXTRA_FILES_FRONTEND; do echo "$f"; done )
+    chk "qosmate file list read from the init script ($(echo "$qm_files" | grep -c /) files)" test "$(echo "$qm_files" | grep -c /)" -ge 25
+    for f in $qm_files; do chk "qosmate file $f" test -f "$root$f"; done
+    chk "qosmate first-boot registry script" test -x "$root/etc/uci-defaults/95-qosmate-registry"
+    chk "no old-layout /etc/qosmate.sh in the image" test ! -e "$root/etc/qosmate.sh"
+    chk "qosmate default config"    test -f "$root/etc/config/qosmate"
     soft "unbound daemon"            test -x "$root/usr/sbin/unbound"
     soft "unbound-control"           test -x "$root/usr/sbin/unbound-control"
     soft "unbound-checkconf"         test -x "$root/usr/sbin/unbound-checkconf"

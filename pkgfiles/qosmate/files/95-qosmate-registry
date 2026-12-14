@@ -1,0 +1,27 @@
+#!/bin/sh
+# E8450_Kernel7: do at first boot after a flash what the qosmate updater does after an install
+#  1. remove the files of the old /etc layout (remove_legacy_files of the init script), which a sysupgrade
+#     that keeps settings may have restored, and drop them from /etc/sysupgrade.conf
+#  2. write /etc/qosmate.d/{backend,frontend}_reg.md5 for the files this image installed, so the start
+#     check finds the installation complete and does not fetch files from GitHub
+# The file lists are read from the installed init script, so they always match the packaged release.
+INIT=/etc/init.d/qosmate
+[ -f "$INIT" ] || exit 0
+_NL_='
+'
+eval "$(sed -n '/^### Local paths/,/^# Silence shellcheck/p' "$INIT")" || exit 0
+
+for f in $QOSMATE_LEGACY_FILES_BACKEND; do
+	rm -f "$f"
+	[ -f /etc/sysupgrade.conf ] && sed -i "\|^$f\$|d" /etc/sysupgrade.conf
+done
+
+mkdir -p "$QOSMATE_D"
+reg() { # reg-file file...
+	local out="$1" list='' f; shift
+	for f in "$@"; do [ -f "$f" ] && list="$list $f"; done
+	[ -n "$list" ] && md5sum $list > "$out"
+}
+reg "$QOSMATE_FILES_REG_PATH_BACKEND" $QOSMATE_GEN_FILES_BACKEND $QOSMATE_EXTRA_FILES_BACKEND
+reg "$QOSMATE_FILES_REG_PATH_FRONTEND" $QOSMATE_GEN_FILES_FRONTEND $QOSMATE_JS_FILES_FRONTEND $QOSMATE_EXTRA_FILES_FRONTEND
+exit 0
