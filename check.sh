@@ -129,6 +129,7 @@ pre)
   chk "extra package luci-app-qosmate (pinned) in package/" test -f package/luci-app-qosmate/Makefile
   chk "qosmate packaged by pkgfiles/ (v1.10 layout, first-boot registry)" bash -c 'grep -q "^PKG_VERSION:=1.10.0$" package/qosmate/Makefile && test -x package/qosmate/files/95-qosmate-registry && test -f package/qosmate/usr/lib/qosmate/qosmate-lib-tc.sh'
   chk "luci-app-qosmate installs luci.qosmate_stats" grep -q "luci.qosmate_stats" package/luci-app-qosmate/Makefile
+  chk "qosmate first-boot script: valid sh, lists from /rom, restores /rom copies, PRESERVE_CONFIG_FILES=0, .nft kept" bash -c 'f=package/qosmate/files/95-qosmate-registry; sh -n "$f" && grep -q "^INIT=/rom/etc/init.d/qosmate" "$f" && grep -q "cp -p \"/rom\$f\" \"\$f\"" "$f" && grep -q "qosmate.advanced.PRESERVE_CONFIG_FILES=.0." "$f" && grep -q QOSMATE_CUSTOM_RULES_FILE "$f"'
   chk "qosmate backend stamped VERSION=\"1.10.0\" / release" bash -c 'grep -q "^VERSION=\"1.10.0\"$" package/qosmate/etc/init.d/qosmate && grep -q "^UPD_CHANNEL=\"release\"$" package/qosmate/etc/init.d/qosmate'
   chk "qosmate frontend stamped UI_VERSION 1.10.0 / release" bash -c "grep -q \"^const UI_VERSION = '1.10.0';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js && grep -q \"^const UI_UPD_CHANNEL = 'release';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js"
   chk "extra package luci-app-temp-status (pinned) in package/" test -f package/luci-app-temp-status/Makefile
