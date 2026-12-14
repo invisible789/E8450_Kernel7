@@ -1,0 +1,6 @@
+build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/arch/arm64/boot/dts/mediatek/mt7622.dtsi:939.27-953.4: Warning (unit_address_vs_reg): /t-phy@1a243000: node has a unit name, but no reg or ranges property
+  also defined at target/linux/mediatek/dts/mt7622-linksys-e8450.dtsi:336.11-338.3
+build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/arch/arm64/boot/dts/mediatek/mt7622.dtsi:557.34-568.4: Warning (unique_unit_address): /nand-controller@1100d000: duplicate unit-address (also used in node /spi@1100d000)
+build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/arch/arm64/boot/dts/mediatek/mt7622.dtsi:939.27-953.4: Warning (unit_address_vs_reg): /t-phy@1a243000: node has a unit name, but no reg or ranges property
+  also defined at target/linux/mediatek/dts/mt7622-linksys-e8450.dtsi:336.11-338.3
+build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.3.8/arch/arm64/boot/dts/mediatek/mt7622.dtsi:557.34-568.4: Warning (unique_unit_address): /nand-controller@1100d000: duplicate unit-address (also used in node /spi@1100d000)
