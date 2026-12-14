@@ -104,6 +104,7 @@ pre)
   chk "mt76 is the one OpenWrt main ships (2026-12-09 d51a5f8, contains e64dbfa)" grep -q "PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4" package/kernel/mt76/Makefile
   chk "mt76 has no revert patches left (main's mac80211 has what they needed)" bash -c '! ls package/kernel/mt76/patches/010-revert-* >/dev/null 2>&1'
   for n in 514-wifi-mac80211-don-t-reset-the-AP_VLAN 516-wifi-mac80211-disable-decap-offload 517-wifi-mac80211-clear-the-upload-flag 548-wifi-mac80211-wake-the-queues 552-wifi-mac80211-drop-an-802.3-frame 553-wifi-mac80211-drop-a-fast-xmit-frame; do chk "mac80211 key/restart fix on main: subsys/$n" has_glob "package/kernel/mac80211/patches/subsys/$n*"; done
+  chk "mac80211 builds against 7.4 (build/240: netdev_hw_addr_list_count, 7.4 renamed count to _count)" test -f package/kernel/mac80211/patches/build/240-mac80211-use-netdev_hw_addr_list_count.patch
   chk "mac80211 repeated ADDBA patch (subsys/990)" has_glob 'package/kernel/mac80211/patches/subsys/990-wifi-mac80211-accept-a-repeated-ADDBA-request*'
   for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.4/999-$n-*"; done
   chk "mt7622 config-7.4 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.4 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.4'

@@ -88,7 +88,7 @@ jobs:
             02) echo "mediatek: mt7622: Linux 7.4-rc7 port (vendored patch)";;
             03) echo "mediatek: mt7622: drop the audsys power domain (vendored patch)";;
             04) echo "generic 7.4: MediaTek eth/PCS/WED patches as on main 6.18 (vendored patch)";;
-            05) echo "mac80211: accept a repeated ADDBA request when the driver reorders (vendored patch)";;
+            05) echo "mac80211: accept a repeated ADDBA request; build with Linux 7.4 (vendored patch)";;
             *)  echo "vendored patch $1";; esac; }
           for p in ../bundle/patches/0*.patch; do
             n=$(basename "$p" | cut -c1-2)

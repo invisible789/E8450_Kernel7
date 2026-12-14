@@ -1,3 +1,35 @@
+diff --git a/package/kernel/mac80211/patches/build/240-mac80211-use-netdev_hw_addr_list_count.patch b/package/kernel/mac80211/patches/build/240-mac80211-use-netdev_hw_addr_list_count.patch
+new file mode 100644
+index 0000000000..52ed1cf1dd
+--- /dev/null
++++ b/package/kernel/mac80211/patches/build/240-mac80211-use-netdev_hw_addr_list_count.patch
+@@ -0,0 +1,26 @@
++From: E8450_Kernel7 <ci@example.com>
++Subject: [PATCH] mac80211: read the multicast list length with netdev_hw_addr_list_count()
++
++Linux 7.4 renamed struct netdev_hw_addr_list's count to _count, to be
++changed only through the __hw_addr_count_* helpers, and converted mac80211
++to netdev_hw_addr_list_count(). backports-7.2 still reads mc_list->count in
++drv_prepare_multicast() and fails to build against 7.4:
++
++  net/mac80211/driver-ops.h:190: error: 'struct netdev_hw_addr_list' has
++  no member named 'count'; did you mean '_count'?
++
++netdev_hw_addr_list_count() exists in every supported kernel (it reads
++->count before 7.4 and ->_count from 7.4 on), so use it unconditionally,
++as in-tree 7.4 mac80211 does.
++
++--- a/net/mac80211/driver-ops.h
+++++ b/net/mac80211/driver-ops.h
++@@ -187,7 +187,7 @@ static inline u64 drv_prepare_multicast(
++ {
++ 	u64 ret = 0;
++ 
++-	trace_drv_prepare_multicast(local, mc_list->count);
+++	trace_drv_prepare_multicast(local, netdev_hw_addr_list_count(mc_list));
++ 
++ 	if (local->ops->prepare_multicast)
++ 		ret = local->ops->prepare_multicast(&local->hw, mc_list);
 diff --git a/package/kernel/mac80211/patches/subsys/990-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch b/package/kernel/mac80211/patches/subsys/990-wifi-mac80211-accept-a-repeated-ADDBA-request-when-the-driver-reorders.patch
 new file mode 100644
 index 0000000000..efb2b31a67
