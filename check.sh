@@ -96,6 +96,8 @@ pre)
   chk "mtk-bmt kernel patch (hack-7.4/430)" has_glob 'target/linux/generic/hack-7.4/430-mtk-bmt-support*'
   chk "MediaTek PCS/eth series pending-7.4/737-01..13 and 738-01" bash -c '[ "$(ls target/linux/generic/pending-7.4/737-*.patch | wc -l)" = 13 ] && ls target/linux/generic/pending-7.4/738-01-* >/dev/null'
   chk "WED patches as on main: backport 738-v7.5, 797-02 last-use, no 798 / 799-01" bash -c 'ls target/linux/generic/backport-7.4/738-v7.5-* target/linux/generic/pending-7.4/797-02-*last-use* >/dev/null && ! ls target/linux/generic/pending-7.4/798-* target/linux/generic/pending-7.4/799-01-* >/dev/null 2>&1'
+  chk "mtk patches for switches whose drivers are not in the 7.4 set dropped (hack 967-39 yt922x, pending 795-09 MxL862xx 8021q)" bash -c '! ls target/linux/generic/hack-7.4/967-39-* target/linux/generic/pending-7.4/795-09-* >/dev/null 2>&1'
+  chk "gd25q512 (482) uses 7.4's spi_nor_fixup table (flash_info has no fixup_flags in 7.4)" bash -c 'grep -q "^+	{ .id = SNOR_ID(0xc8, 0x40, 0x20), .fixup_flags = SPI_NOR_4B_OPCODES }," target/linux/generic/pending-7.4/482-mtd-spi-nor-add-gd25q512.patch'
   chk "backport 801 MxL86211C dropped (in 7.4-rc7; re-applying it with fuzz hits another PHY entry)" bash -c '! ls target/linux/generic/backport-7.4/801-* >/dev/null 2>&1'
   chk "mac80211 nlevent netns fix from main (build/230)" test -f package/kernel/mac80211/patches/build/230-wext_nlevent_flush_netns_backport.patch
   chk "kernel-build.mk: new 7.4 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
