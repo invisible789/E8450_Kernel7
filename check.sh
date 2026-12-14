@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks for the Linksys E8450 / Belkin RT3200 (mediatek/mt7622) OpenWrt + Linux 7.3 (experimental) build.
+# Checks for the Linksys E8450 / Belkin RT3200 (mediatek/mt7622) OpenWrt + Linux 7.4-rc (experimental, branch 7.4_Rc_Releases) build.
 #   DEVICE=linksys_e8450-ubi check.sh pre <openwrt-dir>   after patches + feeds + make defconfig, before the long build
 #   DEVICE=linksys_e8450-ubi check.sh src <openwrt-dir>   after "make target/linux/prepare": the prepared kernel source
 #   DEVICE=linksys_e8450-ubi check.sh cfg <openwrt-dir>   after the kernel configure step: the final kernel .config
@@ -9,16 +9,18 @@ set -u
 STAGE="${1:?usage: check.sh pre|src|cfg|post <openwrt-dir>}"
 DIR="${2:?usage: check.sh pre|src|cfg|post <openwrt-dir>}"
 DEVICE="${DEVICE:-linksys_e8450-ubi}"
+HERE=$(cd "$(dirname "$0")" && pwd)   # bundle dir (ref/ holds pristine upstream files for comparisons)
 cd "$DIR" || { echo "no such dir: $DIR"; exit 2; }
 
-KSERIES=7.3
-KVER=7.3.8   # must match target/linux/generic/kernel-7.3 from patches/
+KSERIES=7.4
+KRC=-rc7          # must match target/linux/generic/kernel-7.4 from patches/ (LINUX_VERSION-7.4)
+KVER=7.4.0$KRC    # what the kernel Makefile reports (VERSION.PATCHLEVEL.SUBLEVEL EXTRAVERSION)
 
 # Packages requested by the user (all must end up in .config and in the image manifest).
 REQUESTED="luci block-mount e2fsprogs kmod-fs-ext4 kmod-usb-storage-uas kmod-usb2 kmod-usb3 usbutils luci-app-ksmbd vsftpd luci-app-adblock luci-app-unbound unbound-anchor unbound-checkconf unbound-control chrony luci-app-qosmate luci-app-temp-status iperf3"
 # Dependencies that must be pulled in automatically by the packages above.
 DEPS="jq coreutils-sleep odhcpd ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci unbound-daemon adblock ksmbd-server kmod-fs-ksmbd qosmate lua luci-lib-jsonc ip-full tc-full kmod-sched-cake kmod-ifb kmod-sched-ctinfo kmod-netem kmod-veth kmod-sched-red kmod-sched libunbound"
-# Hardware/boot kernel options the E8450 needs (from target/linux/mediatek/mt7622/config-6.18); all must stay =y in the final 7.3 kernel .config.
+# Hardware/boot kernel options the E8450 needs (from target/linux/mediatek/mt7622/config-6.18); all must stay =y in the final 7.4 kernel .config.
 KCRIT="ARCH_MEDIATEK COMMON_CLK_MT7622 PINCTRL_MT7622 SERIAL_8250_MT6577 MTK_SCPSYS_PM_DOMAINS MTK_PMIC_WRAP REGULATOR_MT6380 MTK_THERMAL ARM_MEDIATEK_CPUFREQ
  NET_MEDIATEK_SOC NET_MEDIATEK_SOC_WED NET_DSA_MT7530 NET_DSA_MT7530_MDIO MEDIATEK_GE_PHY PCIE_MEDIATEK PHY_MTK_TPHY SPI_MT65XX SPI_MTK_SNFI MTD_SPI_NAND
  MTD_NAND_ECC_MEDIATEK MTD_NAND_MTK_BMT MTD_UBI MTD_UBI_BLOCK MTD_UBI_NVMEM MTD_SPLIT_FIT_FW UIMAGE_FIT_BLK NVMEM_MTK_EFUSE MEDIATEK_WATCHDOG MTK_HSDMA"
@@ -32,7 +34,7 @@ chk()  { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$
 soft() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else warn "$d"; fi; }
 has_glob() { compgen -G "$1" >/dev/null; }
 
-kdir() { ls -d build_dir/target-*/linux-mediatek_mt7622/linux-$KSERIES.* 2>/dev/null | head -1; }
+kdir() { ls -d build_dir/target-*/linux-mediatek_mt7622/linux-$KSERIES[.-]* 2>/dev/null | head -1; }
 
 # Checks against the PREPARED kernel source (after "make target/linux/prepare", or after a full build).
 kernel_src_checks() {
@@ -40,7 +42,7 @@ kernel_src_checks() {
   ksrc=$(kdir)
   if [ -z "$ksrc" ]; then bad "prepared kernel source not found (run target/linux/prepare first)"; return; fi
   echo "[src] prepared kernel source ($ksrc)"
-  chk "kernel source is $KVER" bash -c '[ "$(sed -n "s/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p" "$1/Makefile" | head -3 | paste -sd.)" = "$2" ]' _ "$ksrc" "$KVER"
+  chk "kernel source is $KVER" bash -c '[ "$(sed -n "s/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p" "$1/Makefile" | head -3 | paste -sd.)$(sed -n "s/^EXTRAVERSION = //p" "$1/Makefile" | head -1)" = "$2" ]' _ "$ksrc" "$KVER"
   chk "mt7622 SoC device tree include" test -f "$ksrc/arch/arm64/boot/dts/mediatek/mt7622.dtsi"
   chk "mt6380 PMIC device tree include" test -f "$ksrc/arch/arm64/boot/dts/mediatek/mt6380.dtsi"
   chk "uImage.FIT block driver (fitblk, UBI boot: root=/dev/fit0)" test -f "$ksrc/drivers/block/fitblk.c"
@@ -52,8 +54,14 @@ kernel_src_checks() {
   chk "mediatek PCIe (gen2) driver" test -f "$ksrc/drivers/pci/controller/pcie-mediatek.c"
   chk "RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)" bash -c '! grep -qE "^[[:space:]]*opp-300000000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi" && grep -qE "^[[:space:]]*opp-437500000[[:space:]]*\{" "$1/arch/arm64/boot/dts/mediatek/mt7622.dtsi"' _ "$ksrc"
   chk "MT7622 audsys power domain is NOT in mtk-scpsys.c (its HIF1 bus protect would gate the USB controller)" bash -c '! grep -q "audsys" "$1/drivers/pmdomain/mediatek/mtk-scpsys.c"' _ "$ksrc"
-  chk "xHCI host driver is the upstream 7.3 one (dynamic DCBAA, ctx_array)" bash -c 'grep -q "ctx_array" "$1/drivers/usb/host/xhci.h"' _ "$ksrc"
-  chk "L2 bridge offload is NOT in this kernel (router build, flow offload stays as in 7.3.7)" bash -c '! grep -q dev_fill_bridge_path "$1/net/core/dev.c"' _ "$ksrc"
+  chk "xHCI host driver is the upstream 7.x one (dynamic DCBAA, ctx_array)" bash -c 'grep -q "ctx_array" "$1/drivers/usb/host/xhci.h"' _ "$ksrc"
+  chk "L2 bridge offload is NOT in this kernel (router build, stock flow offload)" bash -c '! grep -q dev_fill_bridge_path "$1/net/core/dev.c"' _ "$ksrc"
+  chk "MediaTek PCS/eth series 737 applied (phylink PCS list, mtk_eth_soc SerDes paths)" bash -c 'grep -q "pcs_list" "$1/drivers/net/phy/phylink.c" && grep -q "MTK_MUX_U3_GMAC23_TO_QPHY" "$1/drivers/net/ethernet/mediatek/mtk_eth_soc.h"' _ "$ksrc"
+  chk "phylink_destroy is the 7.4 one with the PCS detach (737-03/08 refreshed for 7.4)" bash -c 'grep -A8 "^void phylink_destroy" "$1/drivers/net/phy/phylink.c" | grep -q phylink_detach_pcss && grep -A8 "^void phylink_destroy" "$1/drivers/net/phy/phylink.c" | grep -q phylink_destroy_sfp_cage_port' _ "$ksrc"
+  chk "tag_mtk pads with __skb_put_padto and drops the frame on failure (705 as on main)" bash -c 'grep -q "if (__skb_put_padto(skb, ETH_ZLEN, false))" "$1/net/dsa/tag_mtk.c"' _ "$ksrc"
+  chk "mtk_wed double free fix (backport 738-v7.5: rx_buf_ring.desc cleared after free)" bash -c 'grep -q "dev->rx_buf_ring.desc = NULL;" "$1/drivers/net/ethernet/mediatek/mtk_wed.c"' _ "$ksrc"
+  chk "MxL86211C uses gpy21x_config_init (upstream 7.4) and the entry before it was not changed by a fuzzy re-apply" bash -c 'grep -A3 "PHY_ID_MATCH_MODEL(PHY_ID_MXL86211C)" "$1/drivers/net/phy/mxl-gpy.c" | grep -q gpy21x_config_init && [ "$(grep -c "gpy21x_config_init," "$1/drivers/net/phy/mxl-gpy.c")" = "$(grep -c "gpy21x_config_init," "$2")" ]' _ "$ksrc" "$HERE/ref/mxl-gpy.c.v7.4-rc7"
+  chk "spi-nand: 1-byte bad block marker hack and mtk_bmt hooks present" bash -c 'grep -q "u8 marker\[1\]" "$1/drivers/mtd/nand/spi/core.c" && grep -q "mtk_bmt_detach" "$1/drivers/mtd/nand/spi/core.c"' _ "$ksrc"
   chk "AN8855 DSA driver left out" bash -c '! test -e "$1/drivers/net/dsa/an8855.c"' _ "$ksrc"
 }
 
@@ -64,7 +72,7 @@ kernel_cfg_checks() {
   cfg="$ksrc/.config"
   if [ -z "$ksrc" ] || [ ! -f "$cfg" ]; then bad "kernel .config not found (run the kernel configure step first)"; return; fi
   echo "[cfg] final kernel .config ($cfg)"
-  chk "kernel .config is for $KSERIES" grep -q "^# Linux/arm64 $KVER Kernel Configuration" "$cfg"
+  chk "kernel .config is for $KVER" grep -q "^# Linux/arm64 $KVER Kernel Configuration" "$cfg"
   for s in $KCRIT; do chk "CONFIG_$s=y" grep -q "^CONFIG_$s=y" "$cfg"; done
   chk "CONFIG_MTK_NET_PHYLIB or built-in Mediatek PHY support present" bash -c 'grep -qE "^CONFIG_(MTK_NET_PHYLIB|MEDIATEK_GE_PHY)=(y|m)" "$1"' _ "$cfg"
   chk "kernel timer HZ=1000 (CONFIG_HZ_1000=y, CONFIG_HZ=1000)" bash -c 'grep -q "^CONFIG_HZ_1000=y" "$1" && grep -q "^CONFIG_HZ=1000$" "$1" && ! grep -q "^CONFIG_HZ_100=y" "$1"' _ "$cfg"
@@ -75,45 +83,48 @@ kernel_cfg_checks() {
 case "$STAGE" in
 pre)
   echo "[pre] patch set is present in the source tree"
-  chk "mediatek has the 7.3 testing kernel" grep -q 'KERNEL_TESTING_PATCHVER:=7.3' target/linux/mediatek/Makefile
-  chk "kernel-7.3 is $KVER" grep -q "LINUX_VERSION-7.3 = .8" target/linux/generic/kernel-7.3
-  chk "mt7622 has a 7.3 kernel config" test -f target/linux/mediatek/mt7622/config-7.3
-  chk "mt7622 7.3 config has no Airoha driver lines left over" bash -c '! grep -qE "AN8855|EN8801SC" target/linux/mediatek/mt7622/config-7.3'
-  chk "mediatek has patches-7.3 and files-7.3" bash -c 'test -d target/linux/mediatek/patches-7.3 && test -d target/linux/mediatek/files-7.3'
-  chk "generic has backport/pending/hack for 7.3" bash -c 'test -d target/linux/generic/backport-7.3 && test -d target/linux/generic/pending-7.3 && test -d target/linux/generic/hack-7.3'
-  chk "fitblk kernel patch (pending-7.3/510)" has_glob 'target/linux/generic/pending-7.3/510-block-add-uImage.FIT-subimage-block-driver*'
-  chk "mtk-bmt kernel patch (hack-7.3/430)" has_glob 'target/linux/generic/hack-7.3/430-mtk-bmt-support*'
-  chk "mac80211 7.3 build fix (wireless_nlevent_flush net namespace)" test -f package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
-  chk "kernel-build.mk: new 7.3 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
-  chk "linux-7.3.8 hash resolved (no placeholder left)" bash -c 'grep -qE "^LINUX_KERNEL_HASH-7.3.8 = [0-9a-f]{64}$" target/linux/generic/kernel-7.3'
-  chk "tg3 backport 791 dropped (in 7.3.8 stable)" bash -c '! ls target/linux/generic/backport-7.3/791-v7.4-tg3-* >/dev/null 2>&1'
-  chk "mt76 is pending-2026-12-08 (e64dbfa), hash pinned (same as OpenWrt main a09ffc456d)" bash -c 'grep -q "PKG_SOURCE_VERSION:=e64dbfa64ab35b700e0ebe27f94bcf8392fa0d97" package/kernel/mt76/Makefile && grep -q "PKG_MIRROR_HASH:=3d5fc3419776b31be6b85db83ad4114d7607d49806617e709b6ad55464e2b60a" package/kernel/mt76/Makefile'
-  for n in 010 011 012; do chk "mt76 revert patch $n (needs OpenWrt main, not taken)" has_glob "package/kernel/mt76/patches/$n-revert-*"; done
-  chk "mt76 mt7615 hex.h patch 001 kept" has_glob "package/kernel/mt76/patches/001-mt7615-include-linux-hex.h-for-mac_pton.patch"
-  for n in 520 521 522 523 524 525; do chk "mac80211 key/restart fix subsys/$n" has_glob "package/kernel/mac80211/patches/subsys/$n-wifi-mac80211-*"; done
-  chk "mac80211 repeated ADDBA patch (subsys/515)" has_glob 'package/kernel/mac80211/patches/subsys/515-wifi-mac80211-accept-a-repeated-ADDBA-request*'
-  for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.3/999-$n-*"; done
-  chk "mt7622 config-7.3 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.3 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.3'
+  chk "mediatek has the 7.4 testing kernel" grep -q 'KERNEL_TESTING_PATCHVER:=7.4' target/linux/mediatek/Makefile
+  chk "kernel-7.4 is 7.4$KRC" grep -q "^LINUX_VERSION-7.4 = $KRC$" target/linux/generic/kernel-7.4
+  chk "linux-7.4$KRC hash resolved from the downloaded tarball (no zero placeholder)" bash -c 'grep -qE "^LINUX_KERNEL_HASH-7.4$1 = [0-9a-f]{64}$" target/linux/generic/kernel-7.4 && ! grep -q "^LINUX_KERNEL_HASH-7.4$1 = 0\{64\}$" target/linux/generic/kernel-7.4' _ "$KRC"
+  chk "kernel tarball linux-7.4$KRC.tar.gz is in dl/" test -s "dl/linux-7.4$KRC.tar.gz"
+  chk "mt7622 has a 7.4 kernel config" test -f target/linux/mediatek/mt7622/config-7.4
+  chk "mt7622 7.4 config has no Airoha driver lines left over" bash -c '! grep -qE "AN8855|EN8801SC" target/linux/mediatek/mt7622/config-7.4'
+  chk "mt7622 7.4 config has no CMDLINE_OVERRIDE (bootargs-override is generic now, hack 921)" bash -c '! grep -q CMDLINE_OVERRIDE target/linux/mediatek/mt7622/config-7.4 && test -f target/linux/generic/hack-7.4/921-of-fdt-add-bootargs-override.patch'
+  chk "mediatek has patches-7.4 and files-7.4 (and the arm cmdline-override patch is gone)" bash -c 'test -d target/linux/mediatek/patches-7.4 && test -d target/linux/mediatek/files-7.4 && ! test -e target/linux/mediatek/patches-7.4/901-arm-add-cmdline-override.patch'
+  chk "generic has backport/pending/hack for 7.4" bash -c 'test -d target/linux/generic/backport-7.4 && test -d target/linux/generic/pending-7.4 && test -d target/linux/generic/hack-7.4'
+  chk "fitblk kernel patch (pending-7.4/510)" has_glob 'target/linux/generic/pending-7.4/510-block-add-uImage.FIT-subimage-block-driver*'
+  chk "mtk-bmt kernel patch (hack-7.4/430)" has_glob 'target/linux/generic/hack-7.4/430-mtk-bmt-support*'
+  chk "MediaTek PCS/eth series pending-7.4/737-01..13 and 738-01" bash -c '[ "$(ls target/linux/generic/pending-7.4/737-*.patch | wc -l)" = 13 ] && ls target/linux/generic/pending-7.4/738-01-* >/dev/null'
+  chk "WED patches as on main: backport 738-v7.5, 797-02 last-use, no 798 / 799-01" bash -c 'ls target/linux/generic/backport-7.4/738-v7.5-* target/linux/generic/pending-7.4/797-02-*last-use* >/dev/null && ! ls target/linux/generic/pending-7.4/798-* target/linux/generic/pending-7.4/799-01-* >/dev/null 2>&1'
+  chk "backport 801 MxL86211C dropped (in 7.4-rc7; re-applying it with fuzz hits another PHY entry)" bash -c '! ls target/linux/generic/backport-7.4/801-* >/dev/null 2>&1'
+  chk "mac80211 nlevent netns fix from main (build/230)" test -f package/kernel/mac80211/patches/build/230-wext_nlevent_flush_netns_backport.patch
+  chk "kernel-build.mk: new 7.4 symbols take their Kconfig default (FAIL_ON_UNCONFIGURED not exported)" bash -c '! grep -q "export FAIL_ON_UNCONFIGURED" include/kernel-build.mk'
+  chk "mt76 is the one OpenWrt main ships (2026-12-09 d51a5f8, contains e64dbfa)" grep -q "PKG_SOURCE_VERSION:=d51a5f8f10cf69823c7a7711f8b856d868edade4" package/kernel/mt76/Makefile
+  chk "mt76 has no revert patches left (main's mac80211 has what they needed)" bash -c '! ls package/kernel/mt76/patches/010-revert-* >/dev/null 2>&1'
+  for n in 514-wifi-mac80211-don-t-reset-the-AP_VLAN 516-wifi-mac80211-disable-decap-offload 517-wifi-mac80211-clear-the-upload-flag 548-wifi-mac80211-wake-the-queues 552-wifi-mac80211-drop-an-802.3-frame 553-wifi-mac80211-drop-a-fast-xmit-frame; do chk "mac80211 key/restart fix on main: subsys/$n" has_glob "package/kernel/mac80211/patches/subsys/$n*"; done
+  chk "mac80211 repeated ADDBA patch (subsys/990)" has_glob 'package/kernel/mac80211/patches/subsys/990-wifi-mac80211-accept-a-repeated-ADDBA-request*'
+  for n in 9916 9918 9920 9921 9923 9925; do chk "MediaTek eth/WED fix 999-$n" has_glob "target/linux/mediatek/patches-7.4/999-$n-*"; done
+  chk "mt7622 config-7.4 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.4 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.4'
   chk ".config: all packages PIE (PKG_ASLR_PIE_ALL=y)" bash -c 'grep -q "^CONFIG_PKG_ASLR_PIE_ALL=y" .config && ! grep -q "^CONFIG_PKG_ASLR_PIE_REGULAR=y" .config'
   chk "busybox security backports (patches/010..017)" bash -c 'ls package/utils/busybox/patches/014-tar-protect-against-Symlink-Hardlink-attack.patch package/utils/busybox/patches/010-udhcpc-* >/dev/null'
-  chk "netifd 2026-12-12" grep -q "PKG_SOURCE_DATE:=2026-12-12" package/network/config/netifd/Makefile
+  chk "netifd 2026-12-12 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/network/config/netifd/Makefile | tr -d -)" -ge 20261212 ]'
   chk "dropbear 2026.95 (CVE-2026-146431) with the root authorized_keys check" bash -c 'grep -q "^PKG_VERSION:=2026.95$" package/network/services/dropbear/Makefile && grep -q "authorized_keys" package/network/services/dropbear/patches/100-pubkey_path.patch'
   chk "openssl 3.5.10" grep -q "^PKG_VERSION:=3.5.10$" package/libs/openssl/Makefile
-  chk "odhcp6c 2026-12-11" grep -q "PKG_SOURCE_DATE:=2026-12-11" package/network/ipv6/odhcp6c/Makefile
-  chk "ubox 2026-12-12" grep -q "PKG_SOURCE_DATE:=2026-12-12" package/system/ubox/Makefile
-  chk "ucode 2026-11-30" grep -q "PKG_SOURCE_DATE:=2026-11-30" package/utils/ucode/Makefile
-  chk "uci 2026-03-12" grep -q "PKG_SOURCE_DATE:=2026-03-12" package/system/uci/Makefile
-  chk "ubus 2026-11-23" grep -q "PKG_SOURCE_DATE:=2026-11-23" package/system/ubus/Makefile
+  chk "odhcp6c 2026-12-11 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/network/ipv6/odhcp6c/Makefile | tr -d -)" -ge 20261211 ]'
+  chk "ubox 2026-12-12 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/ubox/Makefile | tr -d -)" -ge 20261212 ]'
+  chk "ucode 2026-12-13 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/utils/ucode/Makefile | tr -d -)" -ge 20261213 ]'
+  chk "uci 2026-03-12 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/uci/Makefile | tr -d -)" -ge 20260312 ]'
+  chk "ubus 2026-11-23 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/ubus/Makefile | tr -d -)" -ge 20261123 ]'
+  chk "feeds at their pinned heads, no vendored feed patches" bash -c '! ls ../bundle/patches/feeds/*.patch >/dev/null 2>&1 && git -C feeds/packages diff --quiet HEAD && git -C feeds/luci diff --quiet HEAD'
   chk "feed: expat 2.8.5" grep -q "^PKG_VERSION:=2.8.5$" feeds/packages/libs/expat/Makefile
   chk "feed: adblock 4.5.11" grep -q "^PKG_VERSION:=4.5.11$" feeds/packages/net/adblock/Makefile
   chk "feed: vsftpd GCC 15 TLS callback fix" test -f feeds/packages/net/vsftpd/patches/011-declare-setup-bio-callbacks.patch
-  chk "feed: unbound 1.26.3 (11 CVEs) with the subnet fix (f291e5138), odhcpd.uc unchanged" bash -c 'grep -q "^PKG_VERSION:=1.26.3$" feeds/packages/net/unbound/Makefile && ! git -C feeds/packages diff --quiet HEAD -- net/unbound/files/unbound.sh && git -C feeds/packages diff --quiet HEAD -- net/unbound/files/odhcpd.uc'
+  chk "feed: unbound 1.26.3 (11 CVEs)" grep -q "^PKG_VERSION:=1.26.3$" feeds/packages/net/unbound/Makefile
   chk "feed: luci-app-unbound reloads on zone apply" grep -q "reload" feeds/luci/applications/luci-app-unbound/htdocs/luci-static/resources/view/unbound/zone-details.js
   chk "feed: luci-app-ksmbd Users tab (rpcd luci.ksmbd) and luci-base Password widgets" bash -c 'test -f feeds/luci/applications/luci-app-ksmbd/root/usr/share/rpcd/ucode/luci.ksmbd.uc && grep -q PasswordConfirm feeds/luci/modules/luci-base/htdocs/luci-static/resources/tools/widgets.js'
-  chk "feed: luci-app-unbound Save & Apply fix" bash -c '! git -C feeds/luci diff --quiet HEAD -- applications/luci-app-unbound'
   chk "feed: luci-app-adblock synced (allowurl)" grep -q allowurl feeds/luci/applications/luci-app-adblock/htdocs/luci-static/resources/view/adblock/overview.js
-  chk "mediatek audsys power-domain removal patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
-  chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.3/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.3/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
+  chk "mediatek audsys power-domain removal patch (patches-7.4/990)" test -f target/linux/mediatek/patches-7.4/990-pmdomain-mt7622-drop-audsys-domain.patch
+  chk "L2 bridge offload kernel patches are NOT in the tree" bash -c '! ls target/linux/generic/pending-7.4/675-* >/dev/null 2>&1 && ! ls target/linux/generic/hack-7.4/651-netfilter-xt_FLOWOFFLOAD* >/dev/null 2>&1'
   echo "[pre] E8450 profile"
   chk "device profile $DEVICE exists" grep -q "^TARGET_DEVICES += $DEVICE\$" target/linux/mediatek/image/mt7622.mk
   chk "device tree linksys e8450 ubi" test -f target/linux/mediatek/dts/mt7622-linksys-e8450-ubi.dts
@@ -128,7 +139,7 @@ pre)
   chk "extra package qosmate (pinned) in package/" test -f package/qosmate/Makefile
   chk "extra package luci-app-qosmate (pinned) in package/" test -f package/luci-app-qosmate/Makefile
   chk "qosmate packaged by pkgfiles/ (v1.10 layout, first-boot registry)" bash -c 'grep -q "^PKG_VERSION:=1.10.0$" package/qosmate/Makefile && test -x package/qosmate/files/95-qosmate-registry && test -f package/qosmate/usr/lib/qosmate/qosmate-lib-tc.sh'
-  chk "luci-app-qosmate installs luci.qosmate_stats" grep -q "luci.qosmate_stats" package/luci-app-qosmate/Makefile
+  chk "luci-app-qosmate installs luci.qosmate_stats, package version 1.10.0" bash -c 'grep -q "luci.qosmate_stats" package/luci-app-qosmate/Makefile && grep -q "^PKG_VERSION:=1.10.0$" package/luci-app-qosmate/Makefile' 
   chk "qosmate first-boot script: valid sh, lists from /rom, restores /rom copies, PRESERVE_CONFIG_FILES=0, .nft kept" bash -c 'f=package/qosmate/files/95-qosmate-registry; sh -n "$f" && grep -q "^INIT=/rom/etc/init.d/qosmate" "$f" && grep -q "cp -p \"/rom\$f\" \"\$f\"" "$f" && grep -q "qosmate.advanced.PRESERVE_CONFIG_FILES=.0." "$f" && grep -q QOSMATE_CUSTOM_RULES_FILE "$f"'
   chk "qosmate backend stamped VERSION=\"1.10.0\" / release" bash -c 'grep -q "^VERSION=\"1.10.0\"$" package/qosmate/etc/init.d/qosmate && grep -q "^UPD_CHANNEL=\"release\"$" package/qosmate/etc/init.d/qosmate'
   chk "qosmate frontend stamped UI_VERSION 1.10.0 / release" bash -c "grep -q \"^const UI_VERSION = '1.10.0';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js && grep -q \"^const UI_UPD_CHANNEL = 'release';\$\" package/luci-app-qosmate/htdocs/luci-static/resources/view/settings.js"
@@ -172,7 +183,7 @@ post)
     for p in fitblk kmod-mt7915e kmod-mt7915-firmware kmod-mt7622-firmware kmod-usb3 uboot-envtools; do chk "manifest has $p" grep -q "^${p} - " "$man"; done
     chk "manifest has NO dnsmasq" bash -c '! grep -qE "^dnsmasq[a-z-]* - " "'"$man"'"'
     chk "manifest has NO odhcpd-ipv6only" bash -c '! grep -q "^odhcpd-ipv6only - " "'"$man"'"'
-    chk "kernel in manifest is 7.3" grep -q '^kernel - 7\.3' "$man"
+    chk "kernel in manifest is 7.4_rc" grep -q '^kernel - 7\.4' "$man"
     echo "  info  $(grep '^kernel - ' "$man")"
     echo "  info  $(grep -c ' - ' "$man") packages in image"
   else
@@ -219,7 +230,7 @@ post)
     soft "fitblk (UBI FIT boot)"     test -x "$root/usr/sbin/fitblk"
     soft "temp-status rpcd script"   test -f "$root/usr/share/rpcd/ucode/luci.temp-status"
     # ext4 is built into the E8450 kernel (CONFIG_EXT4_FS=y), so kmod-fs-ext4 ships no ext4.ko: check the kernel config instead
-    soft "ext4 built into the kernel" bash -c 'grep -q "^CONFIG_EXT4_FS=y" "$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config | head -1)"' 
+    soft "ext4 built into the kernel" bash -c 'grep -q "^CONFIG_EXT4_FS=y" "$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.4*/.config | head -1)"' 
     soft "usb-storage-uas module"    has_glob "$root/lib/modules/*/uas.ko"
     soft "mt7915e module"            has_glob "$root/lib/modules/*/mt7915e.ko"
     soft "sch_cake module"           has_glob "$root/lib/modules/*/sch_cake.ko"

@@ -1,17 +1,19 @@
-name: Build Linksys E8450 (OpenWrt + Linux 7.3)
+name: Build Linksys E8450 (OpenWrt + Linux 7.4-rc) EXPERIMENT
 
-# EXPERIMENTAL Linksys E8450 / Belkin RT3200 (mediatek/mt7622) sysupgrade image on Linux 7.3.8, built like the HP Z240 and GL-MT6000 7.3
-# images (invisible789/Z240_Kernel7, invisible789/Mt6000_Kernel7): a pinned OpenWrt commit plus vendored patches, 7.3 as the testing
-# kernel (CONFIG_TESTING_KERNEL=y). OpenWrt has no MediaTek 7.3 support; it is applied from patches/ (see README.md):
-#   01  Linux 7.3 testing kernel for OpenWrt (the vendored patch used for the HP Z240 build)
-#   02  the MediaTek 7.3 port from the MT6000 build (patches-7.3, files-7.3, mac80211 nlevent fix) plus mt7622/config-7.3,
-#       WITHOUT the L2 bridge offload patches (this is a router, it keeps stock 7.3.7 flow offload)
+# EXPERIMENTAL Linksys E8450 / Belkin RT3200 (mediatek/mt7622) sysupgrade image on Linux 7.4-rc7 (branch 7.4_Rc_Releases; main stays
+# on 7.3.8). Built like the HP Z240 7.4-rc image (invisible789/Z240_Kernel7, branch 7.4_Rc_Releases): OpenWrt main head plus vendored
+# patches, 7.4-rc as the testing kernel (CONFIG_TESTING_KERNEL=y). OpenWrt has no 7.4 or MediaTek 7.x support; see README.md:
+#   01  Linux 7.4-rc7 testing kernel for OpenWrt (the vendored Z240 patch, unchanged)
+#   02  MediaTek 7.4 port of our 7.3 port (patches-7.4, files-7.4, mt7622/config-7.4 with HZ=1000)
+#   03  MT7622 audsys power domain removed (still in 7.4-rc7; it kills USB)
+#   04  generic 7.4: the MediaTek eth/PCS/WED patches that the x86 port left out, synced with OpenWrt main's 6.18 set
+#   05  mac80211: accept a repeated ADDBA request when the driver reorders (mt76)
 # Packages: packages.diffconfig of E8450_Custom_Build v4 (e8450.diffconfig). Sources are pinned in pins.env, so a dry run and a full
 # build test exactly the same tree. Run from the Actions tab. No secrets are used.
 #
 # dry_run = true : fetch sources, apply the patches, feeds, make defconfig, pre-checks, host tools, download ALL sources (hash-checked),
 #                  kernel "prepare" (every patch really applied), kernel source checks, kernel configure with a report of symbols that
-#                  are new in 7.3 or dropped from OpenWrt's config, kernel config checks for the E8450 hardware options, then a REAL
+#                  are new in 7.4 or dropped from OpenWrt's config, kernel config checks for the E8450 hardware options, then a REAL
 #                  kernel compile smoke test (Debian aarch64 cross compiler: Image, all mediatek dtbs, modules) and a compile of both
 #                  E8450 device trees. No toolchain build, no image.
 # dry_run = false: full build (host tools + toolchain, kernel configure, kernel compile first, then everything else), post-build
@@ -35,7 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     permissions:
-      contents: write   # only used to publish run logs to the ci-logs-dry / ci-logs-build branch
+      contents: write   # only used to publish run logs to the ci-logs-74rc-dry / ci-logs-74rc-build branch
     env:
       DEVICE: ${{ inputs.device }}
       DRY_RUN: ${{ inputs.dry_run }}
@@ -80,44 +82,50 @@ jobs:
             echo "run ${{ github.run_id }} device=${DEVICE} dry_run=${DRY_RUN}"
             git log -1 --format='openwrt: %H %ad %s' --date=short
           } | tee -a ../sources.txt
-          for p in ../bundle/patches/*; do echo "patch: $(basename "$p") sha256 $(sha256sum "$p" | cut -d' ' -f1)" | tee -a ../sources.txt; done
-          git apply --index --whitespace=nowarn ../bundle/patches/01-*.patch
-          git commit -q -m "Linux 7.3 testing kernel for OpenWrt (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/02-*.patch
-          git commit -q -m "mediatek: mt7622: Linux 7.3 port (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/03-*.patch
-          git commit -q -m "mediatek: mt7622: drop the audsys power domain (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/04-*.patch
-          git commit -q -m "mt76 2026-11-27, mac80211 repeated ADDBA, MediaTek eth/WED fixes (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/05-*.patch
-          git commit -q -m "mediatek: mt7622: kernel timer HZ=1000 (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/06-*.patch
-          git commit -q -m "busybox security backports, netifd 2026-11-23 (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/07-*.patch
-          git commit -q -m "mt76 ddead0a (2026-12-06), mac80211 key/restart fixes 520-525 (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/08-*.patch
-          git commit -q -m "mt76 pending-2026-12-08 (e64dbfa) minus three commits that need OpenWrt main (vendored patch)"
-          git apply --index --whitespace=nowarn ../bundle/patches/09-*.patch
-          git commit -q -m "dropbear 2026.95, openssl 3.5.10, netifd/odhcp6c/ubox/ucode/uci/ubus from OpenWrt main (vendored patch)"
-          # Linux 7.3.8 hash: patch 01 carries a placeholder; take the value from kernel.org's signed sha256sums.asc
-          KV=$(sed -n 's/^LINUX_VERSION-7.3 = \.//p' target/linux/generic/kernel-7.3)
-          curl -fsSL --retry 5 -o ../sha256sums.asc https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc
-          # sha256sums.asc is signed by the kernel.org checksum autosigner, not by a release maintainer
-          if gpg --batch --auto-key-locate clear,wkd --locate-keys autosigner@kernel.org >/dev/null 2>&1; then
-            gpg --batch --verify ../sha256sums.asc > ../gpg-verify.txt 2>&1 || true
-            cat ../gpg-verify.txt | tee -a ../sources.txt
-            if grep -q 'BAD signature' ../gpg-verify.txt; then echo "BAD signature on sha256sums.asc"; exit 1; fi
-            grep -q 'Good signature' ../gpg-verify.txt || echo "note: signature could not be confirmed (see above); using the TLS-fetched sha256sums.asc" | tee -a ../sources.txt
-          else
-            echo "note: kernel.org signing keys not reachable via WKD; using the TLS-fetched sha256sums.asc unverified" | tee -a ../sources.txt
-          fi
-          H=$(awk -v f="linux-7.3.$KV.tar.xz" '$2==f{print $1}' ../sha256sums.asc)
-          [ ${#H} -eq 64 ] || { echo "no sha256 for linux-7.3.$KV.tar.xz"; exit 1; }
-          sed -i "s/@LINUX_7_3_${KV}_SHA256@/$H/" target/linux/generic/kernel-7.3
-          ! grep -q '@LINUX_' target/linux/generic/kernel-7.3
-          git commit -qam "kernel-7.3: linux-7.3.$KV.tar.xz sha256 from kernel.org sha256sums.asc"
+          for p in ../bundle/patches/*.patch; do echo "patch: $(basename "$p") sha256 $(sha256sum "$p" | cut -d' ' -f1)" | tee -a ../sources.txt; done
+          msg() { case "$1" in
+            01) echo "Linux 7.4-rc7 testing kernel for OpenWrt (vendored Z240 patch)";;
+            02) echo "mediatek: mt7622: Linux 7.4-rc7 port (vendored patch)";;
+            03) echo "mediatek: mt7622: drop the audsys power domain (vendored patch)";;
+            04) echo "generic 7.4: MediaTek eth/PCS/WED patches as on main 6.18 (vendored patch)";;
+            05) echo "mac80211: accept a repeated ADDBA request when the driver reorders (vendored patch)";;
+            *)  echo "vendored patch $1";; esac; }
+          for p in ../bundle/patches/0*.patch; do
+            n=$(basename "$p" | cut -c1-2)
+            git apply --index --whitespace=nowarn "$p"
+            git commit -q -m "$(msg "$n")"
+          done
+          # new 7.4 symbols that a selected kmod reveals take their Kconfig default (as in the Z240 7.4 build)
+          sed -i '/export FAIL_ON_UNCONFIGURED=1/d' include/kernel-build.mk
+          ! grep -q FAIL_ON_UNCONFIGURED include/kernel-build.mk
+          git commit -qam "kernel-build.mk: no FAIL_ON_UNCONFIGURED for the 7.4-rc testing kernel"
           git log -1 --format='source commit: %H %s' | tee -a ../sources.txt
-          cat target/linux/generic/kernel-7.3 | tee -a ../sources.txt
+
+      - name: Kernel 7.4-rc source tarball and hash
+        # OpenWrt fetches -rc kernels from git.kernel.org/torvalds/t (cgit snapshot). An rc has no kernel.org sha256sums entry, so the
+        # hash is computed from the downloaded tarball (validated: gzip, top dir, Makefile version), written to kernel-7.4 and logged.
+        # The file stays in dl/ for make download. The Z240 7.4-rc7 build got sha256 cd2dcf0b...f0e4 for the same snapshot.
+        working-directory: openwrt
+        run: |
+          set -e
+          rc=$(sed -n 's/^LINUX_VERSION-7.4 = //p' target/linux/generic/kernel-7.4)
+          v="7.4$rc"; f="linux-$v.tar.gz"; mkdir -p dl
+          ok=
+          for src in "https://git.kernel.org/torvalds/t/$f" "https://git.kernel.org/torvalds/t/$f" "https://github.com/torvalds/linux/archive/refs/tags/v$v.tar.gz"; do
+            rm -f "dl/$f"
+            if curl -fsSL --retry 3 --retry-delay 10 -o "dl/$f" "$src" && gzip -t "dl/$f" 2>/dev/null \
+               && [ "$(tar -tzf "dl/$f" | head -1 | cut -d/ -f1)" = "linux-$v" ]; then ok=1; break; fi
+            echo "not a valid linux-$v tarball from $src ($(stat -c %s "dl/$f" 2>/dev/null || echo 0) bytes), trying next"
+            sleep 15
+          done
+          [ -n "$ok" ] || { echo "no valid kernel tarball"; exit 1; }
+          tar -xzOf "dl/$f" "linux-$v/Makefile" | sed -n '2,5p' | tee -a ../sources.txt
+          [ "$(tar -xzOf "dl/$f" "linux-$v/Makefile" | sed -n 's/^EXTRAVERSION = //p')" = "$rc" ]
+          h=$(sha256sum "dl/$f" | cut -d' ' -f1)
+          sed -i "s/^LINUX_KERNEL_HASH-$v = .*/LINUX_KERNEL_HASH-$v = $h/" target/linux/generic/kernel-7.4
+          grep -q "^LINUX_KERNEL_HASH-$v = $h$" target/linux/generic/kernel-7.4
+          echo "kernel source: $f from $src sha256 $h" | tee -a ../sources.txt
+          cat target/linux/generic/kernel-7.4 | tee -a ../sources.txt
 
       - name: Feeds (packages + luci, pinned)
         working-directory: openwrt
@@ -128,8 +136,9 @@ jobs:
           } > feeds.conf
           cat feeds.conf
           ./scripts/feeds update -a
-          # vendored feed updates on top of the pinned feeds (patches/feeds/<feed>-*.patch)
+          # vendored feed updates on top of the pinned feeds (patches/feeds/<feed>-*.patch); none while the feeds are at their heads
           for fp in ../bundle/patches/feeds/*.patch; do
+            [ -e "$fp" ] || continue
             f=$(basename "$fp"); f=${f%%-*}
             git -C "feeds/$f" apply --whitespace=nowarn "$PWD/$fp"
             echo "feed patch: $f <- $(basename "$fp") sha256 $(sha256sum "$fp" | cut -d' ' -f1)" | tee -a ../sources.txt
@@ -188,7 +197,7 @@ jobs:
           ./scripts/diffconfig.sh > ../resolved.diffconfig
           grep '^CONFIG_PACKAGE_.*=y' .config | sort > ../selected-packages.txt
           echo "selected packages: $(wc -l < ../selected-packages.txt)"
-          grep -E 'CONFIG_TESTING_KERNEL|CONFIG_LINUX_7_3|CONFIG_LINUX_6_18' .config | tee -a ../sources.txt
+          grep -E 'CONFIG_TESTING_KERNEL|CONFIG_LINUX_7_4|CONFIG_LINUX_6_18' .config | tee -a ../sources.txt
 
       - name: Pre-build checks
         working-directory: openwrt
@@ -245,20 +254,20 @@ jobs:
         run: |
           set -o pipefail
           # OpenWrt kernel configure (via the dtb target, which depends on it) with the Debian cross compiler (the real toolchain is not built in a dry run).
-          # stdin is fed with empty lines: a symbol that is new in 7.3 and not in OpenWrt's config takes its Kconfig default.
+          # stdin is fed with empty lines: a symbol that is new in 7.4 and not in OpenWrt's config takes its Kconfig default.
           (yes '' || true) | make target/linux/dtb TARGET_CROSS=aarch64-linux-gnu- V=s 2>&1 | tee ../kernel-configure.log | tail -n 20
-          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.4* | head -1)
           echo "KD=$KD" | tee -a ../sources.txt
           test -f "$KD/.config" || { echo "kernel .config was not generated"; exit 1; }
           cp "$KD/.config.set" "$KD/.config.newcheck"
           make -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KCONFIG_CONFIG=.config.newcheck listnewconfig 2>&1 | grep -E '^CONFIG_' | sort > ../new-kernel-symbols.txt || true
-          echo "kernel symbols new in 7.3 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt) (listed in new-kernel-symbols.txt; they take their Kconfig default)"
+          echo "kernel symbols new in 7.4 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt) (listed in new-kernel-symbols.txt; they take their Kconfig default)"
           head -n 60 ../new-kernel-symbols.txt || true
-          # symbols OpenWrt's mt7622 config turns on (=y/=m) that the 7.3 kernel did not keep: removed or renamed in 7.3, or an unmet dependency
+          # symbols OpenWrt's mt7622 config turns on (=y/=m) that the 7.4 kernel did not keep: removed or renamed in 7.4, or an unmet dependency
           grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config.set" | sort -u > ../kernel-wanted.txt
           grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config" | sort -u > ../kernel-final.txt
           comm -23 ../kernel-wanted.txt ../kernel-final.txt > ../dropped-kernel-symbols.txt || true
-          echo "symbols OpenWrt enables that the final 7.3 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
+          echo "symbols OpenWrt enables that the final 7.4 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
           head -n 60 ../dropped-kernel-symbols.txt || true
 
       - name: Kernel config checks - E8450 hardware options (dry run)
@@ -274,7 +283,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.4* | head -1)
           (yes '' || true) | make -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- oldconfig > ../kernel-oldconfig.log 2>&1 || { tail -n 30 ../kernel-oldconfig.log; exit 1; }
           make -k -C "$KD" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs modules 2>&1 | tee ../kernel-smoke.log | tail -n 25
           if grep -E 'error:|Error [0-9]+|\*\*\*' ../kernel-smoke.log | grep -v 'Error 0' | head -n 40 | grep -q .; then
@@ -289,7 +298,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.4* | head -1)
           for name in mt7622-linksys-e8450-ubi mt7622-linksys-e8450; do
             echo "== $name"
             cpp -nostdinc -I "$KD/include" -I "$KD/arch/arm64/boot/dts" -I "$KD/arch/arm64/boot/dts/mediatek" -I target/linux/mediatek/dts -undef -D__DTS__ \
@@ -304,7 +313,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # Applies the mac80211/mt76 patch series (where a 7.3 kernel needs fixes). Compiling them needs the OpenWrt toolchain
+          # Applies the mac80211/mt76 patch series. Compiling them needs the OpenWrt toolchain
           # (libc/libgcc packages), which a dry run does not build; the full build compiles both.
           make package/kernel/mac80211/download package/kernel/mt76/download package/kernel/mac80211/prepare package/kernel/mt76/prepare V=s 2>&1 | tee ../wifi-prepare.log | tail -n 15
           if grep -E 'Hunk #[0-9]+ FAILED|Patch failed|can.t find file to patch|saving rejects' ../wifi-prepare.log; then
@@ -331,23 +340,23 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # stdin is fed with empty lines: a symbol that is new in 7.3 and not in OpenWrt's config takes its Kconfig default.
+          # stdin is fed with empty lines: a symbol that is new in 7.4 and not in OpenWrt's config takes its Kconfig default.
           (yes '' || true) | make target/linux/dtb V=s 2>&1 | tee ../kernel-configure.log | tail -n 20
-          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.3.* | head -1)
+          KD=$(ls -d build_dir/target-*/linux-mediatek_mt7622/linux-7.4* | head -1)
           test -f "$KD/.config" || { echo "kernel .config was not generated"; exit 1; }
           GCC=$(ls "$PWD"/staging_dir/toolchain-*/bin/aarch64-openwrt-linux-musl-gcc | head -n 1)
           CROSS=${GCC%gcc}
           echo "cross prefix: $CROSS"
           cp "$KD/.config.set" "$KD/.config.newcheck"
           make -C "$KD" ARCH=arm64 CROSS_COMPILE="$CROSS" KCONFIG_CONFIG=.config.newcheck listnewconfig 2>&1 | grep -E '^CONFIG_' | sort > ../new-kernel-symbols.txt || true
-          echo "kernel symbols new in 7.3 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt)"
+          echo "kernel symbols new in 7.4 that OpenWrt's config does not set: $(wc -l < ../new-kernel-symbols.txt)"
           head -n 60 ../new-kernel-symbols.txt || true
           # write the defaults into .config now, so no later kernel build step has to ask about them
           (yes '' || true) | make -C "$KD" ARCH=arm64 CROSS_COMPILE="$CROSS" oldconfig > ../kernel-oldconfig.log 2>&1 || { tail -n 30 ../kernel-oldconfig.log; exit 1; }
           grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config.set" | sort -u > ../kernel-wanted.txt
           grep -E '^CONFIG_[A-Za-z0-9_]+=[ym]$' "$KD/.config" | sort -u > ../kernel-final.txt
           comm -23 ../kernel-wanted.txt ../kernel-final.txt > ../dropped-kernel-symbols.txt || true
-          echo "symbols OpenWrt enables that the final 7.3 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
+          echo "symbols OpenWrt enables that the final 7.4 .config does not have as requested: $(wc -l < ../dropped-kernel-symbols.txt) (dropped-kernel-symbols.txt)"
           head -n 60 ../dropped-kernel-symbols.txt || true
 
       - name: Kernel config checks - E8450 hardware options
@@ -387,7 +396,7 @@ jobs:
           find "$t" -maxdepth 1 -type f \( -name "*${DEVICE}*sysupgrade*" -o -name "*${DEVICE}*.manifest" -o -name "*${DEVICE}*recovery*" \) -exec cp -v {} ../out/ \;
           cp -v "$t"/SHA256SUMS.e8450 ../out/ 2>/dev/null || true
           cp .config ../out/build.config
-          kcfg=$(ls build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config 2>/dev/null | head -1)
+          kcfg=$(ls build_dir/target-*/linux-mediatek_mt7622/linux-7.4*/.config 2>/dev/null | head -1)
           if [ -n "$kcfg" ]; then cp "$kcfg" ../out/kernel.config; fi
           for f in pre-check.log cfg-check.log post-check.log sources.txt selected-packages.txt resolved.diffconfig new-kernel-symbols.txt dropped-kernel-symbols.txt; do
             cp "../$f" ../out/ 2>/dev/null || true
@@ -399,7 +408,7 @@ jobs:
         if: ${{ !inputs.dry_run && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: e8450-openwrt-linux73-${{ inputs.device }}
+          name: e8450-openwrt-linux74rc-${{ inputs.device }}
           path: out/
           if-no-files-found: error
 
@@ -428,7 +437,7 @@ jobs:
             openwrt/.config
           if-no-files-found: ignore
 
-      - name: Publish logs to branch ci-logs-dry / ci-logs-build
+      - name: Publish logs to branch ci-logs-74rc-dry / ci-logs-74rc-build
         if: ${{ always() }}
         run: |
           rm -rf /tmp/ci-logs && mkdir -p /tmp/ci-logs
@@ -448,7 +457,7 @@ jobs:
             fi
           done
           if [ -f openwrt/.config ]; then cp openwrt/.config /tmp/ci-logs/resolved.config; fi
-          kcfg=$(ls openwrt/build_dir/target-*/linux-mediatek_mt7622/linux-7.3.*/.config 2>/dev/null | head -1)
+          kcfg=$(ls openwrt/build_dir/target-*/linux-mediatek_mt7622/linux-7.4*/.config 2>/dev/null | head -1)
           if [ -n "$kcfg" ]; then cp "$kcfg" /tmp/ci-logs/kernel.config; fi
           if [ -d openwrt/logs ]; then
             (cd openwrt && find logs -type f -name '*.txt' | head -n 60 | while read -r f; do
@@ -461,7 +470,7 @@ jobs:
           echo "run ${{ github.run_id }} device=${DEVICE} openwrt_sha=${OPENWRT_SHA} dry_run=${DRY_RUN} job_status=${{ job.status }}" >> /tmp/ci-logs/RUN.txt
           cp bundle/pins.env /tmp/ci-logs/pins.env
           cd /tmp/ci-logs
-          BR=ci-logs-$([ "${DRY_RUN}" = "true" ] && echo dry || echo build)
+          BR=ci-logs-74rc-$([ "${DRY_RUN}" = "true" ] && echo dry || echo build)
           git init -q -b "$BR"
           git config user.email ci@example.com
           git config user.name ci

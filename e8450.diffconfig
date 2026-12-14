@@ -1,5 +1,5 @@
-# Linksys E8450 / Belkin RT3200 on Linux 7.3 (experimental): same package set as invisible789/E8450_Custom_Build v4, plus the testing kernel.
-# OpenWrt keeps KERNEL_PATCHVER 6.18 for mediatek and gets KERNEL_TESTING_PATCHVER 7.3 from patches/; this selects 7.3.
+# Linksys E8450 / Belkin RT3200 on Linux 7.4-rc (experimental, branch 7.4_Rc_Releases): same package set as invisible789/E8450_Custom_Build v4,
+# plus the testing kernel. OpenWrt keeps KERNEL_PATCHVER 6.18 for mediatek and gets KERNEL_TESTING_PATCHVER 7.4 from patches/; this selects 7.4.
 # The target and device lines (CONFIG_TARGET_mediatek_mt7622_DEVICE_<device>=y) are added by the workflow from its "device" input.
 CONFIG_TESTING_KERNEL=y
 CONFIG_PACKAGE_luci=y

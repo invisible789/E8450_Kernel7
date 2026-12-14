@@ -1,8 +1,8 @@
-diff --git a/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch b/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
+diff --git a/target/linux/mediatek/patches-7.4/990-pmdomain-mt7622-drop-audsys-domain.patch b/target/linux/mediatek/patches-7.4/990-pmdomain-mt7622-drop-audsys-domain.patch
 new file mode 100644
 index 0000000000..d967f40b1b
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
++++ b/target/linux/mediatek/patches-7.4/990-pmdomain-mt7622-drop-audsys-domain.patch
 @@ -0,0 +1,28 @@
 +From: E8450_Kernel7 <ci@example.com>
 +Subject: [PATCH] pmdomain: mediatek: mt7622: drop the audsys power domain

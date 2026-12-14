@@ -1,0 +1,5174 @@
+diff --git a/target/linux/generic/backport-7.4/738-v7.5-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch b/target/linux/generic/backport-7.4/738-v7.5-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch
+new file mode 100644
+index 0000000000..38b66c15e2
+--- /dev/null
++++ b/target/linux/generic/backport-7.4/738-v7.5-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch
+@@ -0,0 +1,62 @@
++From 5d669861e77eb8edb5436d1aadafd969ae94c968 Mon Sep 17 00:00:00 2001
++From: Zhi-Jun You <hujy652@gmail.com>
++Date: Tue, 8 Dec 2026 21:25:21 +0800
++Subject: [PATCH] net: ethernet: mtk_wed: fix double free with
++ mtk_wed_free_rx_buffer
++
++mtk_wed_free_rx_buffer and mtk_wed_hwrro_free_buffer leave
++rx_buf_ring.desc, hw_rro.desc and hw_rro.pages set.
++
++On v3 hardware, this would lead to double free because
++mtk_wed_hwrro_free_buffer is called twice and the NULL checks are
++bypassed.
++
++On v2 hardware, a failed mt7915_dma_start follow by unbind would also
++lead to double free.
++
++Fix this by cleaning up dangling pointer of rx_buf_ring.desc, hw_rro.pages
++and hw_rro.desc.
++Also remove the duplicated mtk_wed_hwrro_free_buffer call.
++
++Fixes: b08134c6e109 ("net: ethernet: mtk_wed: add mtk_wed_rx_reset routine")
++Fixes: 1543b8ff02f0 ("net: ethernet: mtk_wed: add wed 3.0 reset support")
++Reported-by: Sashiko <sashiko-bot@kernel.org>
++Link: https://sashiko.dev/#/map/216156
++Signed-off-by: Zhi-Jun You <hujy652@gmail.com>
++Reviewed-by: Lorenzo Bianconi <lorenzo@kernel.org>
++Link: https://patch.msgid.link/20261208-doublefree-v3-1-fff4c061f74f@gmail.com
++Signed-off-by: Willem de Bruijn <willemb@google.com>
++---
++ drivers/net/ethernet/mediatek/mtk_wed.c | 4 +++-
++ 1 file changed, 3 insertions(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_wed.c
+++++ b/drivers/net/ethernet/mediatek/mtk_wed.c
++@@ -881,9 +881,11 @@ mtk_wed_hwrro_free_buffer(struct mtk_wed
++ 
++ 	dma_free_coherent(dev->hw->dev, dev->hw_rro.size * sizeof(*desc),
++ 			  desc, dev->hw_rro.desc_phys);
+++	dev->hw_rro.desc = NULL;
++ 
++ free_pagelist:
++ 	kfree(page_list);
+++	dev->hw_rro.pages = NULL;
++ }
++ 
++ static void
++@@ -897,6 +899,7 @@ mtk_wed_free_rx_buffer(struct mtk_wed_de
++ 	dev->wlan.release_rx_buf(dev);
++ 	dma_free_coherent(dev->hw->dev, dev->rx_buf_ring.size * sizeof(*desc),
++ 			  desc, dev->rx_buf_ring.desc_phys);
+++	dev->rx_buf_ring.desc = NULL;
++ 
++ 	mtk_wed_hwrro_free_buffer(dev);
++ }
++@@ -1723,7 +1726,6 @@ mtk_wed_rx_reset(struct mtk_wed_device *
++ 				   false);
++ 	}
++ 	mtk_wed_free_rx_buffer(dev);
++-	mtk_wed_hwrro_free_buffer(dev);
++ 
++ 	return 0;
++ }
+diff --git a/target/linux/generic/backport-7.4/801-v7.4-net-phy-mxl-gpy-add-2.5G-for-MXL86211C.patch b/target/linux/generic/backport-7.4/801-v7.4-net-phy-mxl-gpy-add-2.5G-for-MXL86211C.patch
+deleted file mode 100644
+index d0ae53f99a..0000000000
+--- a/target/linux/generic/backport-7.4/801-v7.4-net-phy-mxl-gpy-add-2.5G-for-MXL86211C.patch
++++ /dev/null
+@@ -1,34 +0,0 @@
+-From 83cfac9d70cbc502c763f6ef259fb18f9d27081f Mon Sep 17 00:00:00 2001
+-From: Rouven Czerwinski <rouven.czerwinski@linaro.org>
+-Date: Thu, 24 Sep 2026 12:48:18 +0200
+-Subject: [PATCH] net: phy: mxl-gpy: add 2.5G for MXL86211C
+-
+-The MXL86211C also supports 2.5G via 2500BASEX, switch the config init
+-to indicate support for that mode. Datasheet checks indicate that the
+-2.5G speed indication is the same between GPY211 & MXL86211C.
+-
+-The same should be true for MXL86252 & MXL86282, those are not modified
+-for a lack of testing hardware.
+-
+-With this change 2.5G negotiates correctly with a Mikrotik
+-CRS310-8G+2S+IN.
+-
+-Reviewed-by: Andrew Lunn <andrew@lunn.ch>
+-Signed-off-by: Rouven Czerwinski <rouven.czerwinski@linaro.org>
+-Link: https://patch.msgid.link/20260924-mainline-rouven-mxl2g5-v2-1-fc8367a4c3ad@linaro.org
+-Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+----
+- drivers/net/phy/mxl-gpy.c | 2 +-
+- 1 file changed, 1 insertion(+), 1 deletion(-)
+-
+---- a/drivers/net/phy/mxl-gpy.c
+-+++ b/drivers/net/phy/mxl-gpy.c
+-@@ -1405,7 +1405,7 @@ static struct phy_driver gpy_drivers[] =
+- 		PHY_ID_MATCH_MODEL(PHY_ID_MXL86211C),
+- 		.name		= "Maxlinear Ethernet MxL86211C",
+- 		.get_features	= genphy_c45_pma_read_abilities,
+--		.config_init	= gpy_config_init,
+-+		.config_init	= gpy21x_config_init,
+- 		.probe		= gpy_probe,
+- 		.inband_caps	= gpy_inband_caps,
+- 		.config_inband	= gpy_config_inband,
+diff --git a/target/linux/generic/hack-7.4/921-of-fdt-add-bootargs-override.patch b/target/linux/generic/hack-7.4/921-of-fdt-add-bootargs-override.patch
+new file mode 100644
+index 0000000000..ca2798fd83
+--- /dev/null
++++ b/target/linux/generic/hack-7.4/921-of-fdt-add-bootargs-override.patch
+@@ -0,0 +1,36 @@
++From a245707dd54c22a41684d6f44d13b4ac48a480d1 Mon Sep 17 00:00:00 2001
++From: Josef Schlehofer <pepe.schlehofer@gmail.com>
++Date: Sat, 5 Dec 2026 11:33:01 +0100
++Subject: [PATCH] of: fdt: add chosen/bootargs-override
++
++Some bootloaders pass bootargs that cannot be changed and that do not
++fit OpenWrt, for example a root= pointing at the vendor partition. If
++the chosen node has a bootargs-override property, use it as the kernel
++command line instead. It replaces bootargs and bootargs-append.
++
++This was first added for mpc85xx by Chris Blake behind a new
++CONFIG_CMDLINE_OVERRIDE option and later copied to more targets. That
++symbol name already means something else on MIPS and x86, so this
++version has no option, the same as bootargs-append.
++
++Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
++---
++ drivers/of/fdt.c | 7 +++++++
++ 1 file changed, 7 insertions(+)
++
++--- a/drivers/of/fdt.c
+++++ b/drivers/of/fdt.c
++@@ -1119,6 +1119,13 @@ int __init early_init_dt_scan_chosen(cha
++ 	p = of_get_flat_dt_prop(node, "bootargs-append", &l);
++ 	if (p != NULL && l > 0)
++ 		strlcat(cmdline, p, COMMAND_LINE_SIZE);
+++	/*
+++	 * bootargs-override replaces the command line built above. It is
+++	 * meant for bootloaders that force bootargs which cannot be edited.
+++	 */
+++	p = of_get_flat_dt_prop(node, "bootargs-override", &l);
+++	if (p != NULL && l > 0)
+++		strscpy(cmdline, p, min(l, COMMAND_LINE_SIZE));
++ 
++ handle_cmdline:
++ 	/*
+diff --git a/target/linux/generic/pending-7.4/705-net-dsa-tag_mtk-add-padding-for-tx-packets.patch b/target/linux/generic/pending-7.4/705-net-dsa-tag_mtk-add-padding-for-tx-packets.patch
+index f7e4e77773..913f5ebb29 100644
+--- a/target/linux/generic/pending-7.4/705-net-dsa-tag_mtk-add-padding-for-tx-packets.patch
++++ b/target/linux/generic/pending-7.4/705-net-dsa-tag_mtk-add-padding-for-tx-packets.patch
+@@ -12,7 +12,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ 
+ --- a/net/dsa/tag_mtk.c
+ +++ b/net/dsa/tag_mtk.c
+-@@ -29,6 +29,13 @@ static struct sk_buff *mtk_tag_xmit(stru
++@@ -29,6 +29,14 @@ static struct sk_buff *mtk_tag_xmit(stru
+  
+  	skb_set_queue_mapping(skb, dp->index);
+  
+@@ -21,7 +21,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	 * corrupted. With tags enabled, we need to make sure that packets are
+ +	 * at least 68 bytes (including FCS and tag).
+ +	 */
+-+	eth_skb_pad(skb);
+++	if (__skb_put_padto(skb, ETH_ZLEN, false))
+++		return NULL;
+ +
+  	/* Build the special tag after the MAC Source Address. If VLAN header
+  	 * is present, it's required that VLAN header and special tag is
+diff --git a/target/linux/generic/pending-7.4/737-01-net-phylink-make-PCS-phylink-instance-access-RCU-pro.patch b/target/linux/generic/pending-7.4/737-01-net-phylink-make-PCS-phylink-instance-access-RCU-pro.patch
+new file mode 100644
+index 0000000000..2c7b46ff8e
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-01-net-phylink-make-PCS-phylink-instance-access-RCU-pro.patch
+@@ -0,0 +1,96 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 1/15] net: phylink: make PCS phylink instance access
++ RCU protected
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:41 +0100
++Message-Id: <20261117123956.11981-2-ansuelsmth@gmail.com>
++
++In the context of phylink_pcs_change(), phylink instance is dereferenced
++from the pcs pointer present in the phylink_pcs struct.
++
++There is currently a fragility where this pcs pointer is never set NULL in
++phylink_destroy() and would reference invalid memory after phylink instance
++is freed.
++
++In this scenario, if a PCS driver calls phylink_pcs_change(), invalid
++memory can be dereferenced and phylink_link_changed() is called on freed
++memory.
++
++To address this, make the phylink instance saved in phylink_pcs struct RCU
++protected and access it under RCU lock.
++
++Also correctly reset the phylink instance pointer on phylink_destroy() and
++syncronyze RCU to catch an execution of phylink_pcs_change().
++
++Fixes: 24699cc1ff3e ("net: phylink: add support for PCS link change notifications")
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-2-ansuelsmth@gmail.com/
++[ 7.3: hunks rebased onto the 7.3 phylink, which lacks the phy_port series (b8335326fe and the commits around it); the code added is that of the posted revision ]
++---
++ drivers/net/phy/phylink.c | 17 ++++++++++++++---
++ include/linux/phylink.h   |  2 +-
++ 2 files changed, 15 insertions(+), 4 deletions(-)
++
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -15,6 +15,7 @@
++ #include <linux/phy.h>
++ #include <linux/phy_fixed.h>
++ #include <linux/phylink.h>
+++#include <linux/rcupdate.h>
++ #include <linux/rtnetlink.h>
++ #include <linux/spinlock.h>
++ #include <linux/timer.h>
++@@ -1291,10 +1292,10 @@ static void phylink_major_config(struct
++ 		phylink_pcs_disable(pl->pcs);
++ 
++ 		if (pl->pcs)
++-			pl->pcs->phylink = NULL;
+++			rcu_assign_pointer(pl->pcs->phylink, NULL);
++ 
++ 		if (pcs)
++-			pcs->phylink = pl;
+++			rcu_assign_pointer(pcs->phylink, pl);
++ 
++ 		pl->pcs = pcs;
++ 	}
++@@ -2072,6 +2073,11 @@ void phylink_destroy(struct phylink *pl)
++ 	if (pl->link_gpio)
++ 		gpiod_put(pl->link_gpio);
++ 
+++	if (pl->pcs) {
+++		rcu_assign_pointer(pl->pcs->phylink, NULL);
+++		synchronize_rcu();
+++	}
+++
++ 	cancel_work_sync(&pl->resolve);
++ 	kfree(pl);
++ }
++@@ -2555,10 +2561,15 @@ EXPORT_SYMBOL_GPL(phylink_mac_change);
++  */
++ void phylink_pcs_change(struct phylink_pcs *pcs, bool up)
++ {
++-	struct phylink *pl = pcs->phylink;
+++	struct phylink *pl;
+++
+++	rcu_read_lock();
++ 
+++	pl = rcu_dereference(pcs->phylink);
++ 	if (pl)
++ 		phylink_link_changed(pl, up, "pcs");
+++
+++	rcu_read_unlock();
++ }
++ EXPORT_SYMBOL_GPL(phylink_pcs_change);
++ 
++--- a/include/linux/phylink.h
+++++ b/include/linux/phylink.h
++@@ -494,7 +494,7 @@ struct phylink_pcs_ops;
++ struct phylink_pcs {
++ 	DECLARE_PHY_INTERFACE_MASK(supported_interfaces);
++ 	const struct phylink_pcs_ops *ops;
++-	struct phylink *phylink;
+++	struct phylink __rcu *phylink;
++ 	bool poll;
++ 	bool rxc_always_on;
++ };
+diff --git a/target/linux/generic/pending-7.4/737-02-net-phylink-keep-and-use-MAC-supported_interfaces-in.patch b/target/linux/generic/pending-7.4/737-02-net-phylink-keep-and-use-MAC-supported_interfaces-in.patch
+new file mode 100644
+index 0000000000..5627abd794
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-02-net-phylink-keep-and-use-MAC-supported_interfaces-in.patch
+@@ -0,0 +1,108 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 2/15] net: phylink: keep and use MAC
++ supported_interfaces in phylink struct
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:42 +0100
++Message-Id: <20261117123956.11981-3-ansuelsmth@gmail.com>
++
++Add in phylink struct a copy of supported_interfaces from phylink_config
++and make use of that instead of relying on phylink_config value.
++
++This in preparation for support of PCS handling internally to phylink
++where a PCS can be removed or added after the phylink is created and we
++need both a reference of the supported_interfaces value from
++phylink_config and an internal value that can be updated with the new
++PCS info.
++
++Tested-by: Maxime Chevallier <maxime.chevallier@bootlin.com>
++Reviewed-by: Maxime Chevallier <maxime.chevallier@bootlin.com>
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-3-ansuelsmth@gmail.com/
++[ 7.3: hunks rebased onto the 7.3 phylink, which lacks the phy_port series (b8335326fe and the commits around it); the code added is that of the posted revision ]
++---
++ drivers/net/phy/phylink.c | 24 ++++++++++++++++--------
++ 1 file changed, 16 insertions(+), 8 deletions(-)
++
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -61,6 +61,11 @@ struct phylink {
++ 	/* The link configuration settings */
++ 	struct phylink_link_state link_config;
++ 
+++	/* What interface are supported by the current link.
+++	 * Can change on removal or addition of new PCS.
+++	 */
+++	DECLARE_PHY_INTERFACE_MASK(supported_interfaces);
+++
++ 	/* The current settings */
++ 	phy_interface_t cur_interface;
++ 
++@@ -629,7 +634,7 @@ static int phylink_validate_mask(struct
++ static int phylink_validate(struct phylink *pl, unsigned long *supported,
++ 			    struct phylink_link_state *state)
++ {
++-	const unsigned long *interfaces = pl->config->supported_interfaces;
+++	const unsigned long *interfaces = pl->supported_interfaces;
++ 
++ 	if (state->interface == PHY_INTERFACE_MODE_NA)
++ 		return phylink_validate_mask(pl, NULL, supported, state,
++@@ -2027,6 +2032,9 @@ struct phylink *phylink_create(struct ph
++ 	__set_bit(PHYLINK_DISABLE_STOPPED, &pl->phylink_disable_state);
++ 	timer_setup(&pl->link_poll, phylink_fixed_poll, 0);
++ 
+++	phy_interface_copy(pl->supported_interfaces,
+++			   pl->config->supported_interfaces);
+++
++ 	linkmode_fill(pl->supported);
++ 	linkmode_copy(pl->link_config.advertising, pl->supported);
++ 	phylink_validate(pl, pl->supported, &pl->link_config);
++@@ -2153,7 +2161,7 @@ static int phylink_validate_phy(struct p
++ 		 * those which the host supports.
++ 		 */
++ 		phy_interface_and(interfaces, phy->possible_interfaces,
++-				  pl->config->supported_interfaces);
+++				  pl->supported_interfaces);
++ 
++ 		if (phy_interface_empty(interfaces)) {
++ 			phylink_err(pl, "PHY has no common interfaces\n");
++@@ -2991,12 +2999,12 @@ static phy_interface_t phylink_sfp_selec
++ 		return interface;
++ 	}
++ 
++-	if (!test_bit(interface, pl->config->supported_interfaces)) {
+++	if (!test_bit(interface, pl->supported_interfaces)) {
++ 		phylink_err(pl,
++ 			    "selection of interface failed, SFP selected %s (%u) but MAC supports %*pbl\n",
++ 			    phy_modes(interface), interface,
++ 			    (int)PHY_INTERFACE_MODE_MAX,
++-			    pl->config->supported_interfaces);
+++			    pl->supported_interfaces);
++ 		return PHY_INTERFACE_MODE_NA;
++ 	}
++ 
++@@ -3875,14 +3883,14 @@ static int phylink_sfp_config_optical(st
++ 
++ 	phylink_dbg(pl, "optical SFP: interfaces=[mac=%*pbl, sfp=%*pbl]\n",
++ 		    (int)PHY_INTERFACE_MODE_MAX,
++-		    pl->config->supported_interfaces,
+++		    pl->supported_interfaces,
++ 		    (int)PHY_INTERFACE_MODE_MAX,
++ 		    pl->sfp_interfaces);
++ 
++ 	/* Find the union of the supported interfaces by the PCS/MAC and
++ 	 * the SFP module.
++ 	 */
++-	phy_interface_and(pl->sfp_interfaces, pl->config->supported_interfaces,
+++	phy_interface_and(pl->sfp_interfaces, pl->supported_interfaces,
++ 			  pl->sfp_interfaces);
++ 	if (phy_interface_empty(pl->sfp_interfaces)) {
++ 		phylink_err(pl, "unsupported SFP module: no common interface modes\n");
++@@ -4053,7 +4061,7 @@ static int phylink_sfp_connect_phy(void
++ 
++ 	/* Set the PHY's host supported interfaces */
++ 	phy_interface_and(phy->host_interfaces, phylink_sfp_interfaces,
++-			  pl->config->supported_interfaces);
+++			  pl->supported_interfaces);
++ 
++ 	/* Do the initial configuration */
++ 	return phylink_sfp_config_phy(pl, phy);
+diff --git a/target/linux/generic/pending-7.4/737-03-net-phylink-introduce-internal-phylink-PCS-handling.patch b/target/linux/generic/pending-7.4/737-03-net-phylink-introduce-internal-phylink-PCS-handling.patch
+new file mode 100644
+index 0000000000..b092df96f3
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-03-net-phylink-introduce-internal-phylink-PCS-handling.patch
+@@ -0,0 +1,466 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 3/15] net: phylink: introduce internal phylink PCS
++ handling
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:43 +0100
++Message-Id: <20261117123956.11981-4-ansuelsmth@gmail.com>
++
++Introduce internal handling of PCS for phylink. This is an alternative
++way to .mac_select_pcs that moves the selection logic of the PCS entirely
++to phylink with the usage of the supported_interface value in the PCS
++struct.
++
++MAC should now provide a callback to fill the available PCS in
++phylink_config in .fill_available_pcs and fill the .num_possible_pcs with
++the number of elements in the array. MAC should also define a new bitmap,
++pcs_interfaces, in phylink_config to define for what interface mode a
++dedicated PCS is required.
++
++On phylink_create(), an array of PCS pointer is allocated of size
++.num_possible_pcs from phylink_config and .fill_available_pcs from
++phylink_config is called passing as args the just allocated array and
++the number of possible element in it.
++
++MAC will fill this passed array with all the available PCS.
++
++This array is then parsed and a linked list of PCS is created based on
++the allocated PCS array filled by MAC via .fill_available_pcs().
++
++Every PCS in phylink PCS list gets then linked to the phylink instance
++by setting the phylink value in phylink_pcs struct to the phylink instance.
++Also the supported_interface value in phylink struct is updated with
++the new supported_interface from the provided PCS.
++
++On phylink_destroy(), every PCS in phylink PCS list is unlinked from the
++phylink instance by setting the phylink value in phylink_pcs struct to NULL
++and removed from the PCS list.
++
++phylink_validate_mac_and_pcs(), phylink_major_config() and
++phylink_inband_caps() are updated to support this new implementation
++with the PCS list stored in phylink.
++
++They will make use of phylink_validate_pcs_interface() that will loop
++for every PCS in the phylink PCS available list and find one that supports
++the passed interface.
++
++phylink_validate_pcs_interface() applies the same logic of .mac_select_pcs
++where if a supported_interface value is not set for the PCS struct, then
++it's assumed every interface is supported.
++
++A MAC is required to implement either a .mac_select_pcs or make use of
++the PCS list implementation. Implementing both will result in a fail
++on phylink_create().
++
++A MAC defining .num_possible_pcs in phylink_config MUST also define a
++.fill_available_pcs or phylink_create() will fail with an negative error.
++
++phylink value in phylink_pcs struct with this implementation is used to
++track from PCS side when it's attached to a phylink instance. PCS driver
++will make use of this information to correctly detach from a phylink
++instance if needed.
++
++phylink_pcs_change() is also changed to verify that the PCS that triggered
++a link change is the one that is currently used by the phylink instance.
++
++The .mac_select_pcs implementation is not changed but it's expected that
++every MAC driver migrates to the new implementation to later deprecate
++and remove .mac_select_pcs.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-4-ansuelsmth@gmail.com/
++[ 7.3: hunks rebased onto the 7.3 phylink, which lacks the phy_port series (b8335326fe and the commits around it); the code added is that of the posted revision ]
++---
++ drivers/net/phy/phylink.c | 201 ++++++++++++++++++++++++++++++++++----
++ include/linux/phylink.h   |  16 +++
++ 2 files changed, 196 insertions(+), 21 deletions(-)
++diff --git a/drivers/net/phy/phylink.c b/drivers/net/phy/phylink.c
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -63,6 +63,9 @@ struct phylink {
++ 	/* The link configuration settings */
++ 	struct phylink_link_state link_config;
++ 
+++	/* List of available PCS */
+++	struct list_head pcs_list;
+++
++ 	/* What interface are supported by the current link.
++ 	 * Can change on removal or addition of new PCS.
++ 	 */
++@@ -522,6 +525,22 @@ static void phylink_validate_mask_caps(unsigned long *supported,
++ 	linkmode_and(state->advertising, state->advertising, mask);
++ }
++ 
+++static int phylink_validate_pcs_interface(struct phylink_pcs *pcs,
+++					  phy_interface_t interface)
+++{
+++	/* If PCS define an empty supported_interfaces value, assume
+++	 * all interface are supported.
+++	 */
+++	if (phy_interface_empty(pcs->supported_interfaces))
+++		return 0;
+++
+++	/* Ensure that this PCS supports the interface mode */
+++	if (!test_bit(interface, pcs->supported_interfaces))
+++		return -EINVAL;
+++
+++	return 0;
+++}
+++
++ static int phylink_validate_mac_and_pcs(struct phylink *pl,
++ 					unsigned long *supported,
++ 					struct phylink_link_state *state)
++@@ -535,6 +554,21 @@ static int phylink_validate_mac_and_pcs(struct phylink *pl,
++ 		pcs = pl->mac_ops->mac_select_pcs(pl->config, state->interface);
++ 		if (IS_ERR(pcs))
++ 			return PTR_ERR(pcs);
+++	/*
+++	 * Find a PCS in available PCS list for the requested interface.
+++	 *
+++	 * Skip searching if the MAC doesn't require a dedicated PCS for
+++	 * the requested interface.
+++	 */
+++	} else if (test_bit(state->interface, pl->config->pcs_interfaces)) {
+++		struct phylink_pcs *tmp;
+++
+++		list_for_each_entry(tmp, &pl->pcs_list, list) {
+++			if (!phylink_validate_pcs_interface(tmp, state->interface)) {
+++				pcs = tmp;
+++				break;
+++			}
+++		}
++ 	}
++ 
++ 	if (pcs) {
++@@ -549,13 +583,10 @@ static int phylink_validate_mac_and_pcs(struct phylink *pl,
++ 			return -EINVAL;
++ 		}
++ 
++-		/* Ensure that this PCS supports the interface which the MAC
++-		 * returned it for. It is an error for the MAC to return a PCS
++-		 * that does not support the interface mode.
++-		 */
++-		if (!phy_interface_empty(pcs->supported_interfaces) &&
++-		    !test_bit(state->interface, pcs->supported_interfaces)) {
++-			phylink_err(pl, "MAC returned PCS which does not support %s\n",
+++		/* Recheck PCS to handle legacy way for .mac_select_pcs */
+++		ret = phylink_validate_pcs_interface(pcs, state->interface);
+++		if (ret) {
+++			phylink_err(pl, "selected PCS does not support %s\n",
++ 				    phy_modes(state->interface));
++ 			return -EINVAL;
++ 		}
++@@ -968,12 +999,22 @@ static void phylink_pcs_enable_eee(struct phylink_pcs *pcs)
++ static unsigned int phylink_inband_caps(struct phylink *pl,
++ 					 phy_interface_t interface)
++ {
++-	struct phylink_pcs *pcs;
+++	struct phylink_pcs *pcs = NULL;
++ 
++-	if (!pl->mac_ops->mac_select_pcs)
++-		return 0;
+++	if (pl->mac_ops->mac_select_pcs) {
+++		pcs = pl->mac_ops->mac_select_pcs(pl->config,
+++						  interface);
+++	} else if (test_bit(interface, pl->config->pcs_interfaces)) {
+++		struct phylink_pcs *tmp;
+++
+++		list_for_each_entry(tmp, &pl->pcs_list, list) {
+++			if (!phylink_validate_pcs_interface(tmp, interface)) {
+++				pcs = tmp;
+++				break;
+++			}
+++		}
+++	}
++ 
++-	pcs = pl->mac_ops->mac_select_pcs(pl->config, interface);
++ 	if (IS_ERR_OR_NULL(pcs))
++ 		return 0;
++ 
++@@ -1270,10 +1311,36 @@ static void phylink_major_config(struct phylink *pl, bool restart,
++ 			pl->major_config_failed = true;
++ 			return;
++ 		}
+++	/* Find a PCS in available PCS list for the requested interface.
+++	 * This doesn't overwrite the previous .mac_select_pcs as either
+++	 * .mac_select_pcs or PCS list implementation are permitted.
+++	 *
+++	 * Skip searching if the MAC doesn't require a dedicated PCS for
+++	 * the requested interface.
+++	 */
+++	} else if (test_bit(state->interface, pl->config->pcs_interfaces)) {
+++		struct phylink_pcs *tmp;
+++
+++		list_for_each_entry(tmp, &pl->pcs_list, list) {
+++			if (!phylink_validate_pcs_interface(tmp,
+++							    state->interface)) {
+++				pcs = tmp;
+++				break;
+++			}
+++		}
+++
+++		if (!pcs) {
+++			phylink_err(pl,
+++				    "couldn't find a PCS for %s\n",
+++				    phy_modes(state->interface));
++ 
++-		pcs_changed = pl->pcs != pcs;
+++			pl->major_config_failed = true;
+++			return;
+++		}
++ 	}
++ 
+++	pcs_changed = pl->pcs != pcs;
+++
++ 	phylink_pcs_neg_mode(pl, pcs, state->interface, state->advertising);
++ 
++ 	phylink_dbg(pl, "major config, active %s/%s/%s\n",
++@@ -1300,13 +1367,15 @@ static void phylink_major_config(struct phylink *pl, bool restart,
++ 	if (pcs_changed) {
++ 		phylink_pcs_disable(pl->pcs);
++ 
++-		if (pl->pcs)
++-			rcu_assign_pointer(pl->pcs->phylink, NULL);
+++		if (pl->mac_ops->mac_select_pcs) {
+++			if (pl->pcs)
+++				rcu_assign_pointer(pl->pcs->phylink, NULL);
++ 
++-		if (pcs)
++-			rcu_assign_pointer(pcs->phylink, pl);
+++			if (pcs)
+++				rcu_assign_pointer(pcs->phylink, pl);
+++		}
++ 
++-		pl->pcs = pcs;
+++		WRITE_ONCE(pl->pcs, pcs);
++ 	}
++ 
++ 	if (pl->pcs)
++@@ -1901,6 +1970,49 @@ int phylink_set_fixed_link(struct phylink *pl,
++ }
++ EXPORT_SYMBOL_GPL(phylink_set_fixed_link);
++ 
+++static int phylink_fill_available_pcs(struct phylink *pl,
+++				      struct phylink_config *config)
+++{
+++	struct phylink_pcs **pcss;
+++	int i, ret;
+++
+++	if (!config->num_possible_pcs)
+++		return 0;
+++
+++	if (!config->fill_available_pcs) {
+++		dev_err(config->dev,
+++			"phylink: error: num_possible_pcs defined but no fill_available_pcs\n");
+++		return -EINVAL;
+++	}
+++
+++	pcss = kzalloc_objs(*pcss, config->num_possible_pcs);
+++	if (!pcss)
+++		return -ENOMEM;
+++
+++	ret = config->fill_available_pcs(config, pcss, config->num_possible_pcs);
+++	if (ret < 0)
+++		goto out;
+++
+++	for (i = 0; i < config->num_possible_pcs; i++) {
+++		struct phylink_pcs *pcs = pcss[i];
+++
+++		if (!pcs)
+++			continue;
+++
+++		if (WARN(rcu_access_pointer(pcs->phylink),
+++			 "%s: PCS already attached to a phylink instance\n",
+++			 __func__))
+++			continue;
+++
+++		list_add_tail(&pcs->list, &pl->pcs_list);
+++	}
+++
+++out:
+++	kfree(pcss);
+++
+++	return ret;
+++}
+++
++ /**
++  * phylink_update_pause_state() - Update the phylink pause frame configuration
++  * @pl: a pointer to a &struct phylink instance
++@@ -2042,9 +2154,20 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 			       phy_interface_t iface,
++ 			       const struct phylink_mac_ops *mac_ops)
++ {
+++	struct phylink_pcs *tmp, *pcs;
++ 	struct phylink *pl;
++ 	int ret;
++ 
+++	/*
+++	 * Make sure either PCS internal validation or .mac_select_pcs
+++	 * is used. Return error if both are defined.
+++	 */
+++	if (config->num_possible_pcs && mac_ops->mac_select_pcs) {
+++		dev_err(config->dev,
+++			"phylink: error: either phylink_config .num_possible_pcs or .mac_select_pcs must be used\n");
+++		return ERR_PTR(-EINVAL);
+++	}
+++
++ 	/* Validate the supplied configuration */
++ 	if (phy_interface_empty(config->supported_interfaces)) {
++ 		dev_err(config->dev,
++@@ -2059,6 +2182,7 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 	mutex_init(&pl->phydev_mutex);
++ 	mutex_init(&pl->state_mutex);
++ 	INIT_WORK(&pl->resolve, phylink_resolve);
+++	INIT_LIST_HEAD(&pl->pcs_list);
++ 
++ 	pl->config = config;
++ 	if (config->type == PHYLINK_NETDEV) {
++@@ -2096,16 +2220,31 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 	__set_bit(PHYLINK_DISABLE_STOPPED, &pl->phylink_disable_state);
++ 	timer_setup(&pl->link_poll, phylink_fixed_poll, 0);
++ 
+++	/* Fill the PCS list with available PCS from phylink config */
+++	ret = phylink_fill_available_pcs(pl, config);
+++	if (ret < 0)
+++		goto free_pl;
+++
+++	/* Link available PCS to phylink */
+++	list_for_each_entry(pcs, &pl->pcs_list, list)
+++		rcu_assign_pointer(pcs->phylink, pl);
+++
++ 	phy_interface_copy(pl->supported_interfaces,
++ 			   pl->config->supported_interfaces);
++ 
+++	/* Update supported interfaces */
+++	list_for_each_entry(pcs, &pl->pcs_list, list)
+++		phy_interface_or(pl->supported_interfaces,
+++				 pl->supported_interfaces,
+++				 pcs->supported_interfaces);
+++
++ 	linkmode_fill(pl->supported);
++ 	linkmode_copy(pl->link_config.advertising, pl->supported);
++ 	phylink_validate(pl, pl->supported, &pl->link_config);
++ 
++ 	ret = phylink_parse_mode(pl, fwnode);
++ 	if (ret < 0)
++-		goto free_pl;
+++		goto unlink_pcs_list;
++ 
++ 	if (pl->cfg_link_an_mode == MLO_AN_FIXED) {
++ 		ret = phylink_parse_fixedlink(pl, fwnode);
++@@ -2124,6 +2263,14 @@ struct phylink *phylink_create(struct phylink_config *config,
++ release_link_gpio:
++ 	if (pl->link_gpio)
++ 		gpiod_put(pl->link_gpio);
+++unlink_pcs_list:
+++	list_for_each_entry(pcs, &pl->pcs_list, list)
+++		rcu_assign_pointer(pcs->phylink, NULL);
+++
+++	synchronize_rcu();
+++
+++	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
+++		list_del(&pcs->list);
++ free_pl:
++ 	kfree(pl);
++ 	return ERR_PTR(ret);
++@@ -2141,17 +2288,29 @@ EXPORT_SYMBOL_GPL(phylink_create);
++  */
++ void phylink_destroy(struct phylink *pl)
++ {
+++	struct phylink_pcs *pcs, *tmp;
+++
++ 	sfp_bus_del_upstream(pl->sfp_bus);
++ 	phylink_destroy_sfp_cage_port(pl);
++ 	if (pl->link_gpio)
++ 		gpiod_put(pl->link_gpio);
++ 
++-	if (pl->pcs) {
+++	/* Remove phylink instance from every PCS */
+++	list_for_each_entry(pcs, &pl->pcs_list, list)
+++		rcu_assign_pointer(pcs->phylink, NULL);
+++
+++	if (pl->pcs)
++ 		rcu_assign_pointer(pl->pcs->phylink, NULL);
+++
+++	if (pl->pcs || !list_empty(&pl->pcs_list))
++ 		synchronize_rcu();
++-	}
++ 
++ 	cancel_work_sync(&pl->resolve);
+++
+++	/* Remove every PCS from phylink PCS list */
+++	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
+++		list_del(&pcs->list);
+++
++ 	kfree(pl);
++ }
++ EXPORT_SYMBOL_GPL(phylink_destroy);
++@@ -2639,7 +2798,7 @@ void phylink_pcs_change(struct phylink_pcs *pcs, bool up)
++ 	rcu_read_lock();
++ 
++ 	pl = rcu_dereference(pcs->phylink);
++-	if (pl)
+++	if (pl && READ_ONCE(pl->pcs) == pcs)
++ 		phylink_link_changed(pl, up, "pcs");
++ 
++ 	rcu_read_unlock();
++diff --git a/include/linux/phylink.h b/include/linux/phylink.h
++--- a/include/linux/phylink.h
+++++ b/include/linux/phylink.h
++@@ -12,6 +12,7 @@ struct ethtool_cmd;
++ struct fwnode_handle;
++ struct net_device;
++ struct phylink;
+++struct phylink_pcs;
++ 
++ enum {
++ 	MLO_PAUSE_NONE,
++@@ -151,6 +152,8 @@ enum phylink_op_type {
++  *		     if MAC link is at %MLO_AN_FIXED mode.
++  * @supported_interfaces: bitmap describing which PHY_INTERFACE_MODE_xxx
++  *                        are supported by the MAC/PCS.
+++ * @pcs_interfaces: bitmap describing for which PHY_INTERFACE_MODE_xxx a
+++ *		    dedicated PCS is required.
++  * @lpi_interfaces: bitmap describing which PHY interface modes can support
++  *		    LPI signalling.
++  * @mac_capabilities: MAC pause/speed/duplex capabilities.
++@@ -160,6 +163,10 @@ enum phylink_op_type {
++  * @wol_phy_legacy: Use Wake-on-Lan with PHY even if phy_can_wakeup() is false
++  * @wol_phy_speed_ctrl: Use phy speed control on suspend/resume
++  * @wol_mac_support: Bitmask of MAC supported %WAKE_* options
+++ * @num_possible_pcs: num of possible phylink_pcs PCS
+++ * @fill_available_pcs: callback to fill the available PCS in the passed
+++ *			array struct of phylink_pcs PCS available_pcs up to
+++ *			num_possible_pcs.
++  */
++ struct phylink_config {
++ 	struct device *dev;
++@@ -172,6 +179,7 @@ struct phylink_config {
++ 	void (*get_fixed_state)(struct phylink_config *config,
++ 				struct phylink_link_state *state);
++ 	DECLARE_PHY_INTERFACE_MASK(supported_interfaces);
+++	DECLARE_PHY_INTERFACE_MASK(pcs_interfaces);
++ 	DECLARE_PHY_INTERFACE_MASK(lpi_interfaces);
++ 	unsigned long mac_capabilities;
++ 	unsigned long lpi_capabilities;
++@@ -182,6 +190,11 @@ struct phylink_config {
++ 	bool wol_phy_legacy;
++ 	bool wol_phy_speed_ctrl;
++ 	u32 wol_mac_support;
+++
+++	unsigned int num_possible_pcs;
+++	int (*fill_available_pcs)(struct phylink_config *config,
+++				  struct phylink_pcs **available_pcs,
+++				  unsigned int num_possible_pcs);
++ };
++ 
++ void phylink_limit_mac_speed(struct phylink_config *config, u32 max_speed);
++@@ -497,6 +510,9 @@ struct phylink_pcs {
++ 	struct phylink __rcu *phylink;
++ 	bool poll;
++ 	bool rxc_always_on;
+++
+++	/* private: */
+++	struct list_head list;
++ };
++ 
++ /**
+diff --git a/target/linux/generic/pending-7.4/737-04-net-pcs-implement-Firmware-node-support-for-PCS-driv.patch b/target/linux/generic/pending-7.4/737-04-net-pcs-implement-Firmware-node-support-for-PCS-driv.patch
+new file mode 100644
+index 0000000000..9e088b5103
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-04-net-pcs-implement-Firmware-node-support-for-PCS-driv.patch
+@@ -0,0 +1,486 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 4/15] net: pcs: implement Firmware node support for PCS
++ driver
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:44 +0100
++Message-Id: <20261117123956.11981-5-ansuelsmth@gmail.com>
++
++Implement the foundation of Firmware node support for PCS driver.
++
++To support this, implement a simple Provider API where a PCS driver can
++expose multiple PCS with an xlate .fwnode_xlate function.
++
++PCS driver will have to call fwnode_pcs_add_provider() and pass the
++firmware node pointer and a xlate function to return the correct PCS for
++the passed #pcs-cells.
++
++This will register the PCS in a global list of providers so that
++consumer can access it.
++
++The consumer will then use fwnode_pcs_get() to get the actual PCS by
++passing the firmware node pointer and the index for #pcs-cells.
++
++For a simple implementation where #pcs-cells is 0 and the PCS driver
++expose a single PCS, the xlate function fwnode_pcs_simple_xlate() is
++provided.
++
++For an advanced implementation a custom xlate function is required.
++
++On removal the PCS driver must delete itself from the provider list
++using fwnode_pcs_del_provider().
++
++A devm variant devm_fwnode_pcs_add() is provided to automate the release
++procedure.
++
++Generic functions fwnode_phylink_pcs_count() and fwnode_phylink_pcs_parse()
++are provided for MAC driver that will declare PCS in DT (or ACPI).
++
++Function fwnode_phylink_pcs_count() will parse "pcs-handle" property and
++will return the number of PCS entries described in the passed firmware
++node.
++
++Function fwnode_phylink_pcs_parse() will parse "pcs-handle" property and
++fill the passed available_pcs array with the available PCS found up to
++passed num_pcs value. It's worth to mention that this function will ignore
++PCS that still needs to be probed (returning -ENODEV) and such PCS won't be
++added to the available_pcs array.
++
++Co-developed-by: Daniel Golle <daniel@makrotopia.org>
++Signed-off-by: Daniel Golle <daniel@makrotopia.org>
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-5-ansuelsmth@gmail.com/
++[ 7.3: Kconfig/Makefile hunks rebased onto 7.3's drivers/net/pcs, which lacks the RK3568 XPCS glue (b9e7cb89aa); the code added is that of the posted revision ]
++---
++ drivers/net/pcs/Kconfig          |   6 +
++ drivers/net/pcs/Makefile         |   1 +
++ drivers/net/pcs/pcs.c            | 245 +++++++++++++++++++++++++++++++
++ include/linux/pcs/pcs-provider.h |  70 +++++++++
++ include/linux/pcs/pcs.h          |  74 ++++++++++
++ 5 files changed, 396 insertions(+)
++ create mode 100644 drivers/net/pcs/pcs.c
++ create mode 100644 include/linux/pcs/pcs-provider.h
++ create mode 100644 include/linux/pcs/pcs.h
++
++--- a/drivers/net/pcs/Kconfig
+++++ b/drivers/net/pcs/Kconfig
++@@ -5,6 +5,12 @@
++ 
++ menu "PCS device drivers"
++ 
+++config FWNODE_PCS
+++	bool "PCS Firmware Node"
+++	depends on ACPI || OF || COMPILE_TEST
+++	help
+++	  Firmware node PCS accessors
+++
++ config PCS_XPCS
++ 	tristate "Synopsys DesignWare Ethernet XPCS"
++ 	select PHYLINK
++--- a/drivers/net/pcs/Makefile
+++++ b/drivers/net/pcs/Makefile
++@@ -4,6 +4,7 @@
++ pcs_xpcs-$(CONFIG_PCS_XPCS)	:= pcs-xpcs.o pcs-xpcs-plat.o \
++ 				   pcs-xpcs-nxp.o pcs-xpcs-wx.o
++ 
+++obj-$(CONFIG_FWNODE_PCS)	+= pcs.o
++ obj-$(CONFIG_PCS_XPCS)		+= pcs_xpcs.o
++ obj-$(CONFIG_PCS_LYNX)		+= pcs-lynx.o
++ obj-$(CONFIG_PCS_MTK_LYNXI)	+= pcs-mtk-lynxi.o
++--- /dev/null
+++++ b/drivers/net/pcs/pcs.c
++@@ -0,0 +1,245 @@
+++// SPDX-License-Identifier: GPL-2.0-or-later
+++
+++#include <linux/mutex.h>
+++#include <linux/property.h>
+++#include <linux/phylink.h>
+++#include <linux/pcs/pcs.h>
+++#include <linux/pcs/pcs-provider.h>
+++
+++MODULE_DESCRIPTION("PCS library");
+++MODULE_AUTHOR("Christian Marangi <ansuelsmth@gmail.com>");
+++MODULE_LICENSE("GPL");
+++
+++struct fwnode_pcs_provider {
+++	struct list_head link;
+++
+++	struct fwnode_handle *fwnode;
+++	struct phylink_pcs *(*fwnode_xlate)(struct fwnode_reference_args *pcsspec,
+++					    void *data);
+++
+++	void *data;
+++};
+++
+++static LIST_HEAD(fwnode_pcs_providers);
+++static DEFINE_MUTEX(fwnode_pcs_mutex);
+++
+++struct phylink_pcs *fwnode_pcs_simple_xlate(struct fwnode_reference_args *pcsspec,
+++					    void *data)
+++{
+++	return data;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_simple_xlate);
+++
+++struct fwnode_pcs_provider *
+++fwnode_pcs_add_provider(struct fwnode_handle *fwnode,
+++			struct phylink_pcs *(*fwnode_xlate)(struct fwnode_reference_args *pcsspec,
+++							    void *data),
+++			void *data)
+++{
+++	struct fwnode_pcs_provider *pp;
+++
+++	if (!fwnode)
+++		return ERR_PTR(-EINVAL);
+++
+++	pp = kzalloc_obj(*pp);
+++	if (!pp)
+++		return ERR_PTR(-ENOMEM);
+++
+++	pp->fwnode = fwnode_handle_get(fwnode);
+++	pp->data = data;
+++	pp->fwnode_xlate = fwnode_xlate;
+++
+++	mutex_lock(&fwnode_pcs_mutex);
+++
+++	list_add(&pp->link, &fwnode_pcs_providers);
+++	fwnode_dev_initialized(fwnode, true);
+++
+++	mutex_unlock(&fwnode_pcs_mutex);
+++
+++	pr_debug("Added pcs provider from %pfwf\n", fwnode);
+++
+++	return pp;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_add_provider);
+++
+++void fwnode_pcs_del_provider(struct fwnode_pcs_provider *pp)
+++{
+++	if (IS_ERR_OR_NULL(pp))
+++		return;
+++
+++	mutex_lock(&fwnode_pcs_mutex);
+++
+++	list_del(&pp->link);
+++	fwnode_dev_initialized(pp->fwnode, false);
+++
+++	mutex_unlock(&fwnode_pcs_mutex);
+++
+++	fwnode_handle_put(pp->fwnode);
+++	kfree(pp);
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_del_provider);
+++
+++static void devm_fwnode_pcs_del(struct device *dev, void *res)
+++{
+++	struct fwnode_pcs_provider *pp = *(struct fwnode_pcs_provider **)res;
+++
+++	fwnode_pcs_del_provider(pp);
+++}
+++
+++struct fwnode_pcs_provider *
+++devm_fwnode_pcs_add_provider(struct device *dev, struct fwnode_handle *fwnode,
+++			     struct phylink_pcs *(*fwnode_xlate)(struct fwnode_reference_args *pcsspec,
+++								 void *data),
+++			     void *data)
+++{
+++	struct fwnode_pcs_provider **ptr, *pp;
+++
+++	ptr = devres_alloc(devm_fwnode_pcs_del, sizeof(*ptr), GFP_KERNEL);
+++	if (!ptr)
+++		return ERR_PTR(-ENOMEM);
+++
+++	pp = fwnode_pcs_add_provider(fwnode, fwnode_xlate, data);
+++
+++	if (!IS_ERR(pp)) {
+++		*ptr = pp;
+++		devres_add(dev, ptr);
+++	} else {
+++		devres_free(ptr);
+++	}
+++
+++	return pp;
+++}
+++EXPORT_SYMBOL_GPL(devm_fwnode_pcs_add_provider);
+++
+++static int fwnode_parse_pcsspec(const struct fwnode_handle *fwnode,
+++				int index, const char *name,
+++				struct fwnode_reference_args *out_args)
+++{
+++	if (!fwnode)
+++		return -EINVAL;
+++
+++	if (name) {
+++		index = fwnode_property_match_string(fwnode, "pcs-handle-names",
+++						     name);
+++		if (index < 0)
+++			return index;
+++	}
+++
+++	return fwnode_property_get_reference_args(fwnode, "pcs-handle",
+++						  "#pcs-cells", 0, index,
+++						  out_args);
+++}
+++
+++static struct phylink_pcs *
+++__fwnode_pcs_get_from_pcsspec_provider(struct fwnode_reference_args *pcsspec,
+++				       struct fwnode_pcs_provider *provider)
+++{
+++	if (provider->fwnode != pcsspec->fwnode)
+++		return ERR_PTR(-EINVAL);
+++
+++	return provider->fwnode_xlate(pcsspec, provider->data);
+++}
+++
+++static struct phylink_pcs *
+++fwnode_pcs_get_from_pcsspec(struct fwnode_reference_args *pcsspec)
+++{
+++	struct fwnode_pcs_provider *provider;
+++	struct phylink_pcs *pcs = NULL;
+++
+++	if (!pcsspec)
+++		return ERR_PTR(-EINVAL);
+++
+++	mutex_lock(&fwnode_pcs_mutex);
+++	list_for_each_entry(provider, &fwnode_pcs_providers, link) {
+++		pcs = __fwnode_pcs_get_from_pcsspec_provider(pcsspec, provider);
+++		if (!IS_ERR(pcs))
+++			break;
+++	}
+++	mutex_unlock(&fwnode_pcs_mutex);
+++
+++	return !IS_ERR_OR_NULL(pcs) ? pcs : ERR_PTR(-ENODEV);
+++}
+++
+++static struct phylink_pcs *__fwnode_pcs_get(const struct fwnode_handle *fwnode,
+++					    unsigned int index, const char *con_id)
+++{
+++	struct fwnode_reference_args pcsspec;
+++	struct phylink_pcs *pcs;
+++	int ret;
+++
+++	ret = fwnode_parse_pcsspec(fwnode, index, con_id, &pcsspec);
+++	if (ret)
+++		return ERR_PTR(ret);
+++
+++	pcs = fwnode_pcs_get_from_pcsspec(&pcsspec);
+++	fwnode_handle_put(pcsspec.fwnode);
+++
+++	return pcs;
+++}
+++
+++struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode, unsigned int index)
+++{
+++	return __fwnode_pcs_get(fwnode, index, NULL);
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_get);
+++
+++unsigned int fwnode_phylink_pcs_count(struct fwnode_handle *fwnode)
+++{
+++	struct fwnode_reference_args out_args;
+++	int index = 0;
+++	int ret;
+++
+++	while (true) {
+++		ret = fwnode_property_get_reference_args(fwnode, "pcs-handle",
+++							 "#pcs-cells", 0, index,
+++							 &out_args);
+++		/* We expect to reach an -ENOENT error while counting */
+++		if (ret)
+++			break;
+++
+++		fwnode_handle_put(out_args.fwnode);
+++		index++;
+++	}
+++
+++	return index;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_phylink_pcs_count);
+++
+++int fwnode_phylink_pcs_parse(struct fwnode_handle *fwnode,
+++			     struct phylink_pcs **available_pcs,
+++			     unsigned int num_pcs)
+++{
+++	unsigned int i, found = 0;
+++
+++	if (!available_pcs)
+++		return -EINVAL;
+++
+++	if (!fwnode_property_present(fwnode, "pcs-handle"))
+++		return -ENODEV;
+++
+++	for (i = 0; i < num_pcs; i++) {
+++		struct phylink_pcs *pcs;
+++
+++		pcs = fwnode_pcs_get(fwnode, i);
+++		if (IS_ERR(pcs)) {
+++			/* Exit early if no PCS remain.*/
+++			if (PTR_ERR(pcs) == -ENOENT)
+++				break;
+++
+++			/*
+++			 * Ignore -ENODEV error for PCS that still
+++			 * needs to probe.
+++			 */
+++			if (PTR_ERR(pcs) == -ENODEV)
+++				continue;
+++
+++			return PTR_ERR(pcs);
+++		}
+++
+++		available_pcs[found] = pcs;
+++		found++;
+++	}
+++
+++	return found;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_phylink_pcs_parse);
++--- /dev/null
+++++ b/include/linux/pcs/pcs-provider.h
++@@ -0,0 +1,70 @@
+++/* SPDX-License-Identifier: GPL-2.0-or-later */
+++#ifndef __LINUX_PCS_PROVIDER_H
+++#define __LINUX_PCS_PROVIDER_H
+++
+++struct fwnode_pcs_provider;
+++
+++/**
+++ * fwnode_pcs_simple_xlate - Simple xlate function to retrieve PCS
+++ * @pcsspec: reference arguments
+++ * @data: Context data (assumed assigned to the single PCS)
+++ *
+++ * Returns: the PCS pointed by data.
+++ */
+++struct phylink_pcs *fwnode_pcs_simple_xlate(struct fwnode_reference_args *pcsspec,
+++					    void *data);
+++
+++/**
+++ * fwnode_pcs_add_provider - Registers a new PCS provider
+++ * @fwnode: Firmware node
+++ * @fwnode_xlate: xlate function to retrieve the PCS
+++ * @data: Context data
+++ *
+++ * Register and add a new PCS provider to the global providers list
+++ * for the firmware node. The relevant PCS from the PCS provider
+++ * is retrieved from the passed fwnode_xlate function.
+++ *
+++ * The xlate function MUST return a pointer to an existing, already-allocated
+++ * struct phylink_pcs and MUST NOT dynamically allocate a new PCS.
+++ * The same PCS object must be returned for a given firmware reference and args,
+++ * as PCS pointer identity is used to associate PCS objects with their provider.
+++ *
+++ * Returns: A pointer to the registered PCS provider on success, or
+++ * an ERR_PTR() encoded error code on failure.
+++ */
+++struct fwnode_pcs_provider *
+++fwnode_pcs_add_provider(struct fwnode_handle *fwnode,
+++			struct phylink_pcs *(*fwnode_xlate)(struct fwnode_reference_args *pcsspec,
+++							    void *data),
+++			void *data);
+++
+++/**
+++ * fwnode_pcs_del_provider - Removes a PCS provider
+++ * @pp: PCS provider returned by fwnode_pcs_add_provider()
+++ */
+++void fwnode_pcs_del_provider(struct fwnode_pcs_provider *pp);
+++
+++/**
+++ * devm_fwnode_pcs_add_provider - Registers a new PCS provider
+++ * @dev: Device of the PCS provider
+++ * @fwnode: Firmware node
+++ * @fwnode_xlate: xlate function to retrieve the PCS
+++ * @data: Context data
+++ *
+++ * Register and add a new PCS provider to the global providers list
+++ * for the firmware node. The relevant PCS from the PCS provider
+++ * is retrieved from the passed fwnode_xlate function. While at that, it
+++ * also associates the device with the PCS provider using devres.
+++ * On driver detach, release function is invoked on the devres data,
+++ * then, devres data is freed.
+++ *
+++ * Returns: A pointer to the registered PCS provider on success, or
+++ * an ERR_PTR() encoded error code on failure.
+++ */
+++struct fwnode_pcs_provider *
+++devm_fwnode_pcs_add_provider(struct device *dev, struct fwnode_handle *fwnode,
+++			     struct phylink_pcs *(*fwnode_xlate)(struct fwnode_reference_args *pcsspec,
+++								 void *data),
+++			     void *data);
+++
+++#endif /* __LINUX_PCS_PROVIDER_H */
++--- /dev/null
+++++ b/include/linux/pcs/pcs.h
++@@ -0,0 +1,74 @@
+++/* SPDX-License-Identifier: GPL-2.0-or-later */
+++#ifndef __LINUX_PCS_H
+++#define __LINUX_PCS_H
+++
+++#include <linux/phylink.h>
+++
+++#if IS_ENABLED(CONFIG_FWNODE_PCS)
+++/**
+++ * fwnode_pcs_get - Retrieves a PCS from a firmware node
+++ * @fwnode: firmware node
+++ * @index: index fwnode PCS handle in firmware node
+++ *
+++ * Get a PCS from the firmware node at index.
+++ *
+++ * Returns: a pointer to the phylink_pcs or a negative error pointer. Can
+++ * return -ENODEV if the PCS is not present in global providers list (either
+++ * due to driver still needs to be probed or it failed to probe/removed).
+++ */
+++struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode,
+++				   unsigned int index);
+++
+++/**
+++ * fwnode_phylink_pcs_count - Count PCS entries described in firmware node
+++ * @fwnode: firmware node
+++ *
+++ * Helper function to count the number of PCS entries referenced by the
+++ * "pcs-handle" property in a firmware node.
+++ *
+++ * Note that this function counts all PCS references in the firmware node,
+++ * regardless of whether the corresponding PCS devices are already probed.
+++ *
+++ * Returns: number of PCS entries described in the firmware node.
+++ */
+++unsigned int fwnode_phylink_pcs_count(struct fwnode_handle *fwnode);
+++
+++/**
+++ * fwnode_phylink_pcs_parse - Parse available PCS from firmware node
+++ * @fwnode: firmware node
+++ * @available_pcs: pointer to preallocated array of PCS
+++ * @num_pcs: maximum number of PCS entries to scan
+++ *
+++ * Helper function that parses PCS references from the "pcs-handle"
+++ * property of a firmware node and fills @available_pcs with PCS that are
+++ * currently available up to @num_pcs.
+++ *
+++ * Only PCS that are currently available are stored in @available_pcs.
+++ * PCS that returns -ENODEV are skipped.
+++ *
+++ * Returns: number of PCS stored in @available_pcs, or negative error code.
+++ */
+++int fwnode_phylink_pcs_parse(struct fwnode_handle *fwnode,
+++			     struct phylink_pcs **available_pcs,
+++			     unsigned int num_pcs);
+++#else
+++static inline struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode,
+++						 unsigned int index)
+++{
+++	return ERR_PTR(-ENOENT);
+++}
+++
+++static inline unsigned int fwnode_phylink_pcs_count(struct fwnode_handle *fwnode)
+++{
+++	return 0;
+++}
+++
+++static inline int fwnode_phylink_pcs_parse(struct fwnode_handle *fwnode,
+++					   struct phylink_pcs **available_pcs,
+++					   unsigned int num_pcs)
+++{
+++	return -EOPNOTSUPP;
+++}
+++#endif
+++
+++#endif /* __LINUX_PCS_H */
+diff --git a/target/linux/generic/pending-7.4/737-05-net-phylink-save-phylink-instance-fwnode-on-phylink_.patch b/target/linux/generic/pending-7.4/737-05-net-phylink-save-phylink-instance-fwnode-on-phylink_.patch
+new file mode 100644
+index 0000000000..8564624d59
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-05-net-phylink-save-phylink-instance-fwnode-on-phylink_.patch
+@@ -0,0 +1,56 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 5/15] net: phylink: save phylink instance fwnode on
++ phylink_create
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:45 +0100
++Message-Id: <20261117123956.11981-6-ansuelsmth@gmail.com>
++
++The firmware node associated with the phylink instance might differ from
++the device firmware node passed in phylink_config as such device can
++reference the parent switch or other platform peripherals.
++
++Some function might need to reference this firmware node after
++phylink_create so add a dedicated fwnode entry in phylink internal struct
++and save it on phylink_create().
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-6-ansuelsmth@gmail.com/
++---
++ drivers/net/phy/phylink.c | 5 +++++
++ 1 file changed, 5 insertions(+)
++
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -45,6 +45,7 @@ struct phylink {
++ 	const struct phylink_mac_ops *mac_ops;
++ 	struct phylink_config *config;
++ 	struct phylink_pcs *pcs;
+++	struct fwnode_handle *fwnode;
++ 	struct device *dev;
++ 	unsigned int old_link_state:1;
++ 
++@@ -2121,6 +2122,7 @@ struct phylink *phylink_create(struct ph
++ 	INIT_LIST_HEAD(&pl->pcs_list);
++ 
++ 	pl->config = config;
+++	pl->fwnode = fwnode_handle_get((struct fwnode_handle *)fwnode);
++ 	if (config->type == PHYLINK_NETDEV) {
++ 		pl->netdev = to_net_dev(config->dev);
++ 		netif_carrier_off(pl->netdev);
++@@ -2208,6 +2210,7 @@ unlink_pcs_list:
++ 	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
++ 		list_del(&pcs->list);
++ free_pl:
+++	fwnode_handle_put(pl->fwnode);
++ 	kfree(pl);
++ 	return ERR_PTR(ret);
++ }
++@@ -2246,6 +2249,8 @@ void phylink_destroy(struct phylink *pl)
++ 	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
++ 		list_del(&pcs->list);
++ 
+++	fwnode_handle_put(pl->fwnode);
+++
++ 	kfree(pl);
++ }
++ EXPORT_SYMBOL_GPL(phylink_destroy);
+diff --git a/target/linux/generic/pending-7.4/737-06-net-phylink-make-phylink_validate-state-locked.patch b/target/linux/generic/pending-7.4/737-06-net-phylink-make-phylink_validate-state-locked.patch
+new file mode 100644
+index 0000000000..59e5911504
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-06-net-phylink-make-phylink_validate-state-locked.patch
+@@ -0,0 +1,222 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 6/15] net: phylink: make phylink_validate state locked
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:46 +0100
++Message-Id: <20261117123956.11981-7-ansuelsmth@gmail.com>
++
++In preparation for support for PCS release/late attach, rework the
++phylink_validate functions to be locked under the state mutex.
++
++With the introduction of a notifier that can be called concurrently while a
++phylink_create is called or an interface mode validation is being run, on
++recalculating the supported interface and capabilities, an inconsistency
++can be introduced with 2 validation run at the same time.
++
++To handle this, make the phylink_validate lock under the phylink state
++mutex, add lockless variant for phylink_validate_mask and phylink_validate
++and add lockdep check to make sure the mutex is held in the inner
++validate functions.
++
++Function that already run phylink_validate under state mutex, are updated
++to use the lockless variant.
++
++Special care was needed for phy_get_rate_matching that required a lockless
++variant. This is introduced by adding an internal phy header.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-7-ansuelsmth@gmail.com/
++---
++ drivers/net/phy/phy-internal.h | 22 ++++++++++++
++ drivers/net/phy/phy.c          | 11 +++---
++ drivers/net/phy/phylink.c      | 62 ++++++++++++++++++++++++++++------
++ 3 files changed, 79 insertions(+), 16 deletions(-)
++ create mode 100644 drivers/net/phy/phy-internal.h
++
++--- /dev/null
+++++ b/drivers/net/phy/phy-internal.h
++@@ -0,0 +1,22 @@
+++/* SPDX-License-Identifier: GPL-2.0-or-later */
+++
+++#ifndef __PHY_INTERNAL_H
+++#define __PHY_INTERNAL_H
+++
+++#include <linux/lockdep.h>
+++#include <linux/phy.h>
+++
+++static inline int __phy_get_rate_matching(struct phy_device *phydev,
+++					  phy_interface_t iface)
+++{
+++	int ret = RATE_MATCH_NONE;
+++
+++	lockdep_assert_held(&phydev->lock);
+++
+++	if (phydev->drv->get_rate_matching)
+++		return phydev->drv->get_rate_matching(phydev, iface);
+++
+++	return ret;
+++}
+++
+++#endif /* __PHY_INTERNAL_H */
++--- a/drivers/net/phy/phy.c
+++++ b/drivers/net/phy/phy.c
++@@ -38,6 +38,7 @@
++ 
++ #include "phylib-internal.h"
++ #include "phy-caps.h"
+++#include "phy-internal.h"
++ 
++ #define PHY_STATE_TIME	HZ
++ 
++@@ -146,13 +147,11 @@ EXPORT_SYMBOL(phy_print_status);
++ int phy_get_rate_matching(struct phy_device *phydev,
++ 			  phy_interface_t iface)
++ {
++-	int ret = RATE_MATCH_NONE;
+++	int ret;
++ 
++-	if (phydev->drv->get_rate_matching) {
++-		mutex_lock(&phydev->lock);
++-		ret = phydev->drv->get_rate_matching(phydev, iface);
++-		mutex_unlock(&phydev->lock);
++-	}
+++	mutex_lock(&phydev->lock);
+++	ret = __phy_get_rate_matching(phydev, iface);
+++	mutex_unlock(&phydev->lock);
++ 
++ 	return ret;
++ }
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -9,6 +9,7 @@
++ #include <linux/ethtool.h>
++ #include <linux/export.h>
++ #include <linux/gpio/consumer.h>
+++#include <linux/lockdep.h>
++ #include <linux/netdevice.h>
++ #include <linux/of.h>
++ #include <linux/of_mdio.h>
++@@ -22,6 +23,7 @@
++ #include <linux/workqueue.h>
++ 
++ #include "phy-caps.h"
+++#include "phy-internal.h"
++ #include "sfp.h"
++ #include "swphy.h"
++ 
++@@ -546,6 +548,8 @@ static int phylink_validate_mac_and_pcs(
++ 	unsigned long capabilities;
++ 	int ret;
++ 
+++	lockdep_assert_held(&pl->state_mutex);
+++
++ 	/* Get the PCS for this interface mode */
++ 	if (pl->mac_ops->mac_select_pcs) {
++ 		pcs = pl->mac_ops->mac_select_pcs(pl->config, state->interface);
++@@ -624,13 +628,15 @@ static void phylink_validate_one(struct
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(tmp_supported);
++ 	struct phylink_link_state tmp_state;
++ 
+++	lockdep_assert_held(&pl->state_mutex);
+++
++ 	linkmode_copy(tmp_supported, supported);
++ 
++ 	tmp_state = *state;
++ 	tmp_state.interface = interface;
++ 
++ 	if (phy)
++-		tmp_state.rate_matching = phy_get_rate_matching(phy, interface);
+++		tmp_state.rate_matching = __phy_get_rate_matching(phy, interface);
++ 
++ 	if (!phylink_validate_mac_and_pcs(pl, tmp_supported, &tmp_state)) {
++ 		phylink_dbg(pl, " interface %u (%s) rate match %s supports %*pbl\n",
++@@ -644,15 +650,17 @@ static void phylink_validate_one(struct
++ 	}
++ }
++ 
++-static int phylink_validate_mask(struct phylink *pl, struct phy_device *phy,
++-				 unsigned long *supported,
++-				 struct phylink_link_state *state,
++-				 const unsigned long *interfaces)
+++static int __phylink_validate_mask(struct phylink *pl, struct phy_device *phy,
+++				   unsigned long *supported,
+++				   struct phylink_link_state *state,
+++				   const unsigned long *interfaces)
++ {
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(all_adv) = { 0, };
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(all_s) = { 0, };
++ 	int interface;
++ 
+++	lockdep_assert_held(&pl->state_mutex);
+++
++ 	for_each_set_bit(interface, interfaces, PHY_INTERFACE_MODE_MAX)
++ 		phylink_validate_one(pl, phy, supported, state, interface,
++ 				     all_s, all_adv);
++@@ -663,14 +671,36 @@ static int phylink_validate_mask(struct
++ 	return phylink_is_empty_linkmode(supported) ? -EINVAL : 0;
++ }
++ 
++-static int phylink_validate(struct phylink *pl, unsigned long *supported,
++-			    struct phylink_link_state *state)
+++static int phylink_validate_mask(struct phylink *pl, struct phy_device *phy,
+++				 unsigned long *supported,
+++				 struct phylink_link_state *state,
+++				 const unsigned long *interfaces)
+++{
+++	int ret;
+++
+++	if (phy)
+++		mutex_lock(&phy->lock);
+++
+++	mutex_lock(&pl->state_mutex);
+++	ret = __phylink_validate_mask(pl, phy, supported, state, interfaces);
+++	mutex_unlock(&pl->state_mutex);
+++
+++	if (phy)
+++		mutex_unlock(&phy->lock);
+++
+++	return ret;
+++}
+++
+++static int __phylink_validate(struct phylink *pl, unsigned long *supported,
+++			      struct phylink_link_state *state)
++ {
++ 	const unsigned long *interfaces = pl->supported_interfaces;
++ 
+++	lockdep_assert_held(&pl->state_mutex);
+++
++ 	if (state->interface == PHY_INTERFACE_MODE_NA)
++-		return phylink_validate_mask(pl, NULL, supported, state,
++-					     interfaces);
+++		return __phylink_validate_mask(pl, NULL, supported, state,
+++					       interfaces);
++ 
++ 	if (!test_bit(state->interface, interfaces))
++ 		return -EINVAL;
++@@ -678,6 +708,18 @@ static int phylink_validate(struct phyli
++ 	return phylink_validate_mac_and_pcs(pl, supported, state);
++ }
++ 
+++static int phylink_validate(struct phylink *pl, unsigned long *supported,
+++			    struct phylink_link_state *state)
+++{
+++	int ret;
+++
+++	mutex_lock(&pl->state_mutex);
+++	ret = __phylink_validate(pl, supported, state);
+++	mutex_unlock(&pl->state_mutex);
+++
+++	return ret;
+++}
+++
++ static void phylink_fill_fixedlink_supported(unsigned long *supported)
++ {
++ 	linkmode_set_bit(ETHTOOL_LINK_MODE_Pause_BIT, supported);
++@@ -2053,7 +2095,7 @@ void phylink_update_mac_pause_capabiliti
++ 	else if (pl->sfp_bus)
++ 		linkmode_and(pl->supported, pl->supported, pl->sfp_support);
++ 
++-	phylink_validate(pl, pl->supported, config);
+++	__phylink_validate(pl, pl->supported, config);
++ 
++ 	pause_state = config->pause;
++ 
+diff --git a/target/linux/generic/pending-7.4/737-07-net-phylink-add-capabilities-helpers-and-track-modif.patch b/target/linux/generic/pending-7.4/737-07-net-phylink-add-capabilities-helpers-and-track-modif.patch
+new file mode 100644
+index 0000000000..d2cba6c14e
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-07-net-phylink-add-capabilities-helpers-and-track-modif.patch
+@@ -0,0 +1,907 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 7/15] net: phylink: add capabilities helpers and track
++ modified advertising
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:47 +0100
++Message-Id: <20261117123956.11981-8-ansuelsmth@gmail.com>
++
++In preparation for PCS release/late attach, it's needed to introduce a
++helpers to calculate the capabilities after a PCS is removed/added and it's
++needed to track the advertising in link_config changed by the user compared
++to the originally one calculated in phylink_create().
++
++To archieve this, introduce dedicated advertising variables in phylink
++struct and update it when the new phylink_update_capabilities() is called
++or advertise is updated in link_config.
++
++In phylink struct the new advertising will contain the full advertising
++bits right after a phylink_validate and the new user_disabled_advertising
++will be the mask of modes that were disabled from an ethtool ksettings
++(with the parsing done in phylink_update_user_disabled_advertising()).
++
++This double reference is needed to account case when a PCS gets removed and
++attached again to preserve user-defined advertising rules.
++
++phylink_update_capabilities() will calculate the new supported modes and
++the new capabilities, update the full advertising in phylink and restore
++the user-disabled modes.
++
++phylink_create() is also updated to init the phylink advertising and
++link_config advertising.
++
++phylink_update_mac_pause_capabilities() is updated to use the new
++phylink_update_capabilities() to account for user-disabled advertising
++modes and update the full advertising in phylink.
++
++Some rework were needed in the context of fixed-link, In-Band, PHY and SFP
++to permit detaching the supported and link_config advertising parsing
++outside the original config.
++
++SFP logic is changed to not restrict the sfp_support mask in place but
++instead propagate the restricted mask to phylink_sfp_set_config()
++similar to how it's done for the PHY codepath.
++This is needed to always have an unmodified source to reparse the
++capabilities.
++
++PHY advertising is changed to save the original advertising before
++restricting it.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-8-ansuelsmth@gmail.com/
++---
++ drivers/net/phy/phylink.c | 607 +++++++++++++++++++++++++-------------
++ 1 file changed, 397 insertions(+), 210 deletions(-)
++
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -60,6 +60,8 @@ struct phylink {
++ 	u8 link_port;			/* The current non-phy ethtool port */
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(supported);
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(supported_lpi);
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(advertising);
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(user_disabled_advertising);
++ 
++ 	/* The link configuration settings */
++ 	struct phylink_link_state link_config;
++@@ -83,6 +85,8 @@ struct phylink {
++ 	/* Serialize updates to pl->phydev with phylink_resolve() */
++ 	struct mutex phydev_mutex;
++ 	struct phylink_link_state phy_state;
+++	/* PHY advertisement before restricting it to MAC/PCS capabilities */
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(phy_advertising);
++ 	unsigned int phy_ib_mode;
++ 	struct work_struct resolve;
++ 	unsigned int pcs_neg_mode;
++@@ -720,6 +724,79 @@ static int phylink_validate(struct phyli
++ 	return ret;
++ }
++ 
+++static int __phylink_validate_phy(struct phylink *pl, struct phy_device *phy,
+++				  unsigned long *supported,
+++				  struct phylink_link_state *state)
+++{
+++	DECLARE_PHY_INTERFACE_MASK(interfaces);
+++
+++	/* If the PHY provides a bitmap of the interfaces it will be using
+++	 * depending on the negotiated media speeds, use this to validate
+++	 * which ethtool link modes can be used.
+++	 */
+++	if (!phy_interface_empty(phy->possible_interfaces)) {
+++		/* We only care about the union of the PHY's interfaces and
+++		 * those which the host supports.
+++		 */
+++		phy_interface_and(interfaces, phy->possible_interfaces,
+++				  pl->supported_interfaces);
+++
+++		if (phy_interface_empty(interfaces)) {
+++			phylink_err(pl, "PHY has no common interfaces\n");
+++			return -EINVAL;
+++		}
+++
+++		if (phy_on_sfp(phy)) {
+++			/* If the PHY is on a SFP, limit the interfaces to
+++			 * those that can be used with a SFP module.
+++			 */
+++			phy_interface_and(interfaces, interfaces,
+++					  phylink_sfp_interfaces);
+++
+++			if (phy_interface_empty(interfaces)) {
+++				phylink_err(pl, "SFP PHY's possible interfaces becomes empty\n");
+++				return -EINVAL;
+++			}
+++		}
+++
+++		phylink_dbg(pl, "PHY %s uses interfaces %*pbl, validating %*pbl\n",
+++			    phydev_name(phy),
+++			    (int)PHY_INTERFACE_MODE_MAX,
+++			    phy->possible_interfaces,
+++			    (int)PHY_INTERFACE_MODE_MAX, interfaces);
+++
+++		return __phylink_validate_mask(pl, phy, supported, state,
+++					      interfaces);
+++	}
+++
+++	phylink_dbg(pl, "PHY %s doesn't supply possible interfaces\n",
+++		    phydev_name(phy));
+++
+++	/* Check whether we would use rate matching for the proposed interface
+++	 * mode.
+++	 */
+++	state->rate_matching = __phy_get_rate_matching(phy, state->interface);
+++
+++	/* Clause 45 PHYs may switch their Serdes lane between, e.g. 10GBASE-R,
+++	 * 5GBASE-R, 2500BASE-X and SGMII if they are not using rate matching.
+++	 * For some interface modes (e.g. RXAUI, XAUI and USXGMII) switching
+++	 * their Serdes is either unnecessary or not reasonable.
+++	 *
+++	 * For these which switch interface modes, we really need to know which
+++	 * interface modes the PHY supports to properly work out which ethtool
+++	 * linkmodes can be supported. For now, as a work-around, we validate
+++	 * against all interface modes, which may lead to more ethtool link
+++	 * modes being advertised than are actually supported.
+++	 */
+++	if (phy->is_c45 && state->rate_matching == RATE_MATCH_NONE &&
+++	    state->interface != PHY_INTERFACE_MODE_RXAUI &&
+++	    state->interface != PHY_INTERFACE_MODE_XAUI &&
+++	    state->interface != PHY_INTERFACE_MODE_USXGMII)
+++		state->interface = PHY_INTERFACE_MODE_NA;
+++
+++	return __phylink_validate(pl, supported, state);
+++}
+++
++ static void phylink_fill_fixedlink_supported(unsigned long *supported)
++ {
++ 	linkmode_set_bit(ETHTOOL_LINK_MODE_Pause_BIT, supported);
++@@ -736,12 +813,51 @@ static void phylink_fill_fixedlink_suppo
++ 	linkmode_set_bit(ETHTOOL_LINK_MODE_10000baseT_Full_BIT, supported);
++ }
++ 
++-static int phylink_parse_fixedlink(struct phylink *pl,
++-				   const struct fwnode_handle *fwnode)
+++static int phylink_parse_fixedlink_capabilities(struct phylink *pl,
+++						struct phylink_link_state *config)
++ {
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(match) = { 0, };
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(mask) = { 0, };
++ 	const struct link_capabilities *c;
+++
+++	lockdep_assert_held(&pl->state_mutex);
+++
+++	linkmode_zero(pl->supported);
+++	phylink_fill_fixedlink_supported(pl->supported);
+++
+++	linkmode_copy(config->advertising, pl->supported);
+++	__phylink_validate(pl, pl->supported, config);
+++
+++	linkmode_copy(pl->advertising, config->advertising);
+++
+++	c = phy_caps_lookup(config->speed, config->duplex,
+++			    pl->supported, true);
+++	if (c)
+++		linkmode_and(match, pl->supported, c->linkmodes);
+++
+++	linkmode_set_bit(ETHTOOL_LINK_MODE_Pause_BIT, mask);
+++	linkmode_set_bit(ETHTOOL_LINK_MODE_Asym_Pause_BIT, mask);
+++	linkmode_set_bit(ETHTOOL_LINK_MODE_Autoneg_BIT, mask);
+++	linkmode_and(pl->supported, pl->supported, mask);
+++
+++	phylink_set(pl->supported, MII);
+++
+++	if (c) {
+++		linkmode_or(pl->supported, pl->supported, match);
+++		linkmode_or(config->lp_advertising,
+++			    config->lp_advertising, match);
+++	}
+++
+++	linkmode_and(config->advertising, config->advertising,
+++		     pl->supported);
+++	linkmode_copy(pl->advertising, config->advertising);
+++
+++	return c ? 0 : -EINVAL;
+++}
+++
+++static int phylink_parse_fixedlink(struct phylink *pl,
+++				   const struct fwnode_handle *fwnode)
+++{
++ 	struct fwnode_handle *fixed_node;
++ 	struct gpio_desc *desc;
++ 	u32 speed;
++@@ -813,39 +929,77 @@ static int phylink_parse_fixedlink(struc
++ 		phylink_warn(pl, "fixed link specifies half duplex for %dMbps link?\n",
++ 			     pl->link_config.speed);
++ 
++-	linkmode_zero(pl->supported);
++-	phylink_fill_fixedlink_supported(pl->supported);
+++	mutex_lock(&pl->state_mutex);
+++	ret = phylink_parse_fixedlink_capabilities(pl, &pl->link_config);
+++	mutex_unlock(&pl->state_mutex);
+++	if (ret)
+++		phylink_warn(pl, "fixed link %s duplex %dMbps not recognised\n",
+++			     pl->link_config.duplex == DUPLEX_FULL ? "full" : "half",
+++			     pl->link_config.speed);
++ 
++-	linkmode_copy(pl->link_config.advertising, pl->supported);
++-	phylink_validate(pl, pl->supported, &pl->link_config);
+++	pl->link_config.link = 1;
+++	pl->link_config.an_complete = 1;
++ 
++-	c = phy_caps_lookup(pl->link_config.speed, pl->link_config.duplex,
++-			    pl->supported, true);
++-	if (c)
++-		linkmode_and(match, pl->supported, c->linkmodes);
+++	return 0;
+++}
++ 
++-	linkmode_set_bit(ETHTOOL_LINK_MODE_Pause_BIT, mask);
++-	linkmode_set_bit(ETHTOOL_LINK_MODE_Asym_Pause_BIT, mask);
++-	linkmode_set_bit(ETHTOOL_LINK_MODE_Autoneg_BIT, mask);
++-	linkmode_and(pl->supported, pl->supported, mask);
+++static int phylink_parse_inband_capabilities(struct phylink *pl,
+++					     struct phylink_link_state *config)
+++{
+++	unsigned long caps;
+++
+++	lockdep_assert_held(&pl->state_mutex);
++ 
+++	linkmode_zero(pl->supported);
++ 	phylink_set(pl->supported, MII);
+++	phylink_set(pl->supported, Autoneg);
+++	phylink_set(pl->supported, Asym_Pause);
+++	phylink_set(pl->supported, Pause);
++ 
++-	if (c) {
++-		linkmode_or(pl->supported, pl->supported, match);
++-		linkmode_or(pl->link_config.lp_advertising,
++-			    pl->link_config.lp_advertising, match);
++-	} else {
++-		phylink_warn(pl, "fixed link %s duplex %dMbps not recognised\n",
++-			     pl->link_config.duplex == DUPLEX_FULL ? "full" : "half",
++-			     pl->link_config.speed);
+++	switch (config->interface) {
+++	case PHY_INTERFACE_MODE_SGMII:
+++	case PHY_INTERFACE_MODE_PSGMII:
+++	case PHY_INTERFACE_MODE_QSGMII:
+++	case PHY_INTERFACE_MODE_QUSGMII:
+++	case PHY_INTERFACE_MODE_RGMII:
+++	case PHY_INTERFACE_MODE_RGMII_ID:
+++	case PHY_INTERFACE_MODE_RGMII_RXID:
+++	case PHY_INTERFACE_MODE_RGMII_TXID:
+++	case PHY_INTERFACE_MODE_RTBI:
+++	case PHY_INTERFACE_MODE_1000BASEX:
+++	case PHY_INTERFACE_MODE_2500BASEX:
+++	case PHY_INTERFACE_MODE_5GBASER:
+++	case PHY_INTERFACE_MODE_25GBASER:
+++	case PHY_INTERFACE_MODE_USXGMII:
+++	case PHY_INTERFACE_MODE_10G_QXGMII:
+++	case PHY_INTERFACE_MODE_10GKR:
+++	case PHY_INTERFACE_MODE_10GBASER:
+++	case PHY_INTERFACE_MODE_XLGMII:
+++	case PHY_INTERFACE_MODE_50GBASER:
+++	case PHY_INTERFACE_MODE_LAUI:
+++	case PHY_INTERFACE_MODE_100GBASEP:
+++		caps = ~(MAC_SYM_PAUSE | MAC_ASYM_PAUSE);
+++		caps = phylink_get_capabilities(config->interface, caps,
+++						RATE_MATCH_NONE);
+++		phylink_caps_to_linkmodes(pl->supported, caps);
+++		break;
+++
+++	default:
+++		phylink_err(pl,
+++			    "incorrect link mode %s for in-band status\n",
+++			    phy_modes(config->interface));
+++		return -EINVAL;
++ 	}
++ 
++-	linkmode_and(pl->link_config.advertising, pl->link_config.advertising,
++-		     pl->supported);
+++	linkmode_copy(config->advertising, pl->supported);
++ 
++-	pl->link_config.link = 1;
++-	pl->link_config.an_complete = 1;
+++	if (__phylink_validate(pl, pl->supported, config)) {
+++		phylink_err(pl,
+++			    "failed to validate link configuration for in-band status\n");
+++		return -EINVAL;
+++	}
+++
+++	linkmode_copy(pl->advertising, config->advertising);
++ 
++ 	return 0;
++ }
++@@ -855,7 +1009,7 @@ static int phylink_parse_mode(struct phy
++ {
++ 	struct fwnode_handle *dn;
++ 	const char *managed;
++-	unsigned long caps;
+++	int ret;
++ 
++ 	if (pl->config->default_an_inband)
++ 		pl->cfg_link_an_mode = MLO_AN_INBAND;
++@@ -877,54 +1031,11 @@ static int phylink_parse_mode(struct phy
++ 	}
++ 
++ 	if (pl->cfg_link_an_mode == MLO_AN_INBAND) {
++-		linkmode_zero(pl->supported);
++-		phylink_set(pl->supported, MII);
++-		phylink_set(pl->supported, Autoneg);
++-		phylink_set(pl->supported, Asym_Pause);
++-		phylink_set(pl->supported, Pause);
++-
++-		switch (pl->link_config.interface) {
++-		case PHY_INTERFACE_MODE_SGMII:
++-		case PHY_INTERFACE_MODE_PSGMII:
++-		case PHY_INTERFACE_MODE_QSGMII:
++-		case PHY_INTERFACE_MODE_QUSGMII:
++-		case PHY_INTERFACE_MODE_RGMII:
++-		case PHY_INTERFACE_MODE_RGMII_ID:
++-		case PHY_INTERFACE_MODE_RGMII_RXID:
++-		case PHY_INTERFACE_MODE_RGMII_TXID:
++-		case PHY_INTERFACE_MODE_RTBI:
++-		case PHY_INTERFACE_MODE_1000BASEX:
++-		case PHY_INTERFACE_MODE_2500BASEX:
++-		case PHY_INTERFACE_MODE_5GBASER:
++-		case PHY_INTERFACE_MODE_25GBASER:
++-		case PHY_INTERFACE_MODE_USXGMII:
++-		case PHY_INTERFACE_MODE_10G_QXGMII:
++-		case PHY_INTERFACE_MODE_10GKR:
++-		case PHY_INTERFACE_MODE_10GBASER:
++-		case PHY_INTERFACE_MODE_XLGMII:
++-		case PHY_INTERFACE_MODE_50GBASER:
++-		case PHY_INTERFACE_MODE_LAUI:
++-		case PHY_INTERFACE_MODE_100GBASEP:
++-			caps = ~(MAC_SYM_PAUSE | MAC_ASYM_PAUSE);
++-			caps = phylink_get_capabilities(pl->link_config.interface, caps,
++-							RATE_MATCH_NONE);
++-			phylink_caps_to_linkmodes(pl->supported, caps);
++-			break;
++-
++-		default:
++-			phylink_err(pl,
++-				    "incorrect link mode %s for in-band status\n",
++-				    phy_modes(pl->link_config.interface));
++-			return -EINVAL;
++-		}
++-
++-		linkmode_copy(pl->link_config.advertising, pl->supported);
++-
++-		if (phylink_validate(pl, pl->supported, &pl->link_config)) {
++-			phylink_err(pl,
++-				    "failed to validate link configuration for in-band status\n");
++-			return -EINVAL;
++-		}
+++		mutex_lock(&pl->state_mutex);
+++		ret = phylink_parse_inband_capabilities(pl, &pl->link_config);
+++		mutex_unlock(&pl->state_mutex);
+++		if (ret)
+++			return ret;
++ 	}
++ 
++ 	return 0;
++@@ -2023,6 +2134,8 @@ static void phylink_update_pause_state(s
++ 	 */
++ 	linkmode_set_pause(config->advertising, tx_pause,
++ 			   rx_pause);
+++	if (pl->phydev)
+++		linkmode_set_pause(pl->phy_advertising, tx_pause, rx_pause);
++ 
++ 	manual_changed = (config->pause ^ pause_state) & MLO_PAUSE_AN ||
++ 			 (!(pause_state & MLO_PAUSE_AN) &&
++@@ -2056,6 +2169,142 @@ static void phylink_update_pause_state(s
++ 	}
++ }
++ 
+++static void phylink_update_user_disabled_advertising(struct phylink *pl,
+++						     const unsigned long *advertising)
+++{
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(disabled);
+++
+++	/* Preserve restrictions for modes absent from the current full mask. */
+++	linkmode_andnot(disabled, pl->user_disabled_advertising,
+++			pl->advertising);
+++
+++	/* Update restrictions for modes in the current full advertisement. */
+++	linkmode_andnot(pl->user_disabled_advertising, pl->advertising,
+++			advertising);
+++
+++	/* Combine the updated restrictions with those preserved above. */
+++	linkmode_or(pl->user_disabled_advertising,
+++		    pl->user_disabled_advertising, disabled);
+++}
+++
+++static void phylink_sfp_update_capabilities(struct phylink *pl,
+++					    unsigned long *supported,
+++					    struct phylink_link_state *config,
+++					    phy_interface_t interface)
+++{
+++	enum inband_type inband_type;
+++
+++	inband_type = phylink_get_inband_type(interface);
+++	if (inband_type == INBAND_NONE) {
+++		/* If this is the sole interface, and there is no inband
+++		 * support, clear the advertising mask and Autoneg bit in
+++		 * the support mask. Otherwise, just clear the Autoneg bit
+++		 * in the advertising mask.
+++		 */
+++		if (phy_interface_weight(pl->sfp_interfaces) == 1) {
+++			linkmode_clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT,
+++					   supported);
+++			linkmode_zero(config->advertising);
+++		} else {
+++			linkmode_clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT,
+++					   config->advertising);
+++		}
+++	}
+++}
+++
+++static int phylink_phy_update_capabilities(struct phylink *pl, struct phy_device *phy,
+++					   phy_interface_t interface)
+++{
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(supported);
+++	struct phylink_link_state config;
+++	int ret;
+++
+++	lockdep_assert_held(&pl->phydev_mutex);
+++	lockdep_assert_held(&phy->lock);
+++	lockdep_assert_held(&pl->state_mutex);
+++
+++	memset(&config, 0, sizeof(config));
+++	linkmode_copy(supported, phy->supported);
+++	linkmode_copy(config.advertising, pl->phy_advertising);
+++	config.interface = interface;
+++
+++	ret = __phylink_validate_phy(pl, phy, supported, &config);
+++	if (ret) {
+++		phylink_warn(pl, "validation of %s with support %*pb and advertisement %*pb failed: %pe\n",
+++			     phy_modes(config.interface),
+++			     __ETHTOOL_LINK_MODE_MASK_NBITS, phy->supported,
+++			     __ETHTOOL_LINK_MODE_MASK_NBITS, config.advertising,
+++			     ERR_PTR(ret));
+++		return ret;
+++	}
+++
+++	linkmode_copy(pl->supported, supported);
+++	linkmode_copy(pl->link_config.advertising, config.advertising);
+++	linkmode_copy(pl->advertising, pl->link_config.advertising);
+++
+++	/* Restrict the phy advertisement according to the MAC support. */
+++	linkmode_copy(phy->advertising, config.advertising);
+++
+++	return 0;
+++}
+++
+++static void phylink_update_capabilities(struct phylink *pl,
+++					struct phylink_link_state *config)
+++{
+++	if (pl->phydev) {
+++		lockdep_assert_held(&pl->phydev_mutex);
+++		lockdep_assert_held(&pl->phydev->lock);
+++	}
+++	lockdep_assert_held(&pl->state_mutex);
+++
+++	if (pl->phydev) {
+++		phylink_phy_update_capabilities(pl, pl->phydev,
+++						pl->phy_state.interface);
+++		return;
+++	}
+++
+++	if (pl->cfg_link_an_mode == MLO_AN_FIXED) {
+++		phylink_parse_fixedlink_capabilities(pl, config);
+++		goto exit;
+++	}
+++
+++	if (pl->cfg_link_an_mode == MLO_AN_INBAND) {
+++		phylink_parse_inband_capabilities(pl, config);
+++		goto exit;
+++	}
+++
+++	/* Revalidate the SFP module modes against every available interface. */
+++	if (pl->sfp_bus && !pl->phydev && config->interface &&
+++	    !phy_interface_empty(pl->sfp_interfaces)) {
+++		__ETHTOOL_DECLARE_LINK_MODE_MASK(supported);
+++
+++		linkmode_copy(supported, pl->sfp_support);
+++		linkmode_copy(config->advertising, pl->sfp_support);
+++		if (!__phylink_validate_mask(pl, NULL, supported, config,
+++					     pl->sfp_interfaces)) {
+++			phylink_sfp_update_capabilities(pl, supported, config,
+++							config->interface);
+++			linkmode_copy(pl->supported, supported);
+++			linkmode_copy(pl->advertising, config->advertising);
+++		}
+++
+++		goto exit;
+++	}
+++
+++	/* No media is attached yet. Recalculate the generic capabilities. */
+++	linkmode_fill(pl->supported);
+++	linkmode_copy(config->advertising, pl->supported);
+++	__phylink_validate(pl, pl->supported, config);
+++
+++	/* Save the newly calculated full advertisement */
+++	linkmode_copy(pl->advertising, config->advertising);
+++
+++exit:
+++	/* Keep user-disabled modes out of the active advertisement. */
+++	linkmode_andnot(config->advertising,
+++			pl->advertising, pl->user_disabled_advertising);
+++}
+++
++ /**
++  * phylink_update_mac_pause_capabilities() - Dynamically update MAC pause
++  * @pl: a pointer to a &struct phylink returned from phylink_create()
++@@ -2068,6 +2317,7 @@ static void phylink_update_pause_state(s
++ void phylink_update_mac_pause_capabilities(struct phylink *pl, unsigned long mac_pause)
++ {
++ 	struct phylink_link_state *config = &pl->link_config;
+++	struct phy_device *phydev;
++ 	unsigned long old_pause;
++ 	int pause_state;
++ 
++@@ -2082,20 +2332,16 @@ void phylink_update_mac_pause_capabiliti
++ 	if (old_pause == mac_pause)
++ 		return;
++ 
+++	mutex_lock(&pl->phydev_mutex);
+++	phydev = pl->phydev;
+++	if (phydev)
+++		mutex_lock(&phydev->lock);
++ 	mutex_lock(&pl->state_mutex);
++ 
++ 	pl->config->mac_capabilities &= ~(MAC_SYM_PAUSE | MAC_ASYM_PAUSE);
++ 	pl->config->mac_capabilities |= mac_pause;
++ 
++-	phylink_set(pl->supported, Pause);
++-	phylink_set(pl->supported, Asym_Pause);
++-
++-	if (pl->phydev)
++-		linkmode_and(pl->supported, pl->supported, pl->phydev->supported);
++-	else if (pl->sfp_bus)
++-		linkmode_and(pl->supported, pl->supported, pl->sfp_support);
++-
++-	__phylink_validate(pl, pl->supported, config);
+++	phylink_update_capabilities(pl, config);
++ 
++ 	pause_state = config->pause;
++ 
++@@ -2107,6 +2353,9 @@ void phylink_update_mac_pause_capabiliti
++ 	}
++ 
++ 	mutex_unlock(&pl->state_mutex);
+++	if (phydev)
+++		mutex_unlock(&phydev->lock);
+++	mutex_unlock(&pl->phydev_mutex);
++ 
++ 	phylink_update_pause_state(pl, pause_state);
++ }
++@@ -2195,6 +2444,8 @@ struct phylink *phylink_create(struct ph
++ 	pl->link_config.pause = MLO_PAUSE_AN;
++ 	pl->link_config.speed = SPEED_UNKNOWN;
++ 	pl->link_config.duplex = DUPLEX_UNKNOWN;
+++	linkmode_fill(pl->advertising);
+++	linkmode_fill(pl->link_config.advertising);
++ 	pl->pcs_state = PCS_STATE_DOWN;
++ 	pl->mac_ops = mac_ops;
++ 	__set_bit(PHYLINK_DISABLE_STOPPED, &pl->phylink_disable_state);
++@@ -2218,9 +2469,9 @@ struct phylink *phylink_create(struct ph
++ 				 pl->supported_interfaces,
++ 				 pcs->supported_interfaces);
++ 
++-	linkmode_fill(pl->supported);
++-	linkmode_copy(pl->link_config.advertising, pl->supported);
++-	phylink_validate(pl, pl->supported, &pl->link_config);
+++	mutex_lock(&pl->state_mutex);
+++	phylink_update_capabilities(pl, &pl->link_config);
+++	mutex_unlock(&pl->state_mutex);
++ 
++ 	ret = phylink_parse_mode(pl, fwnode);
++ 	if (ret < 0)
++@@ -2352,84 +2603,9 @@ static void phylink_phy_change(struct ph
++ 		    phydev->enable_tx_lpi ? "" : "no");
++ }
++ 
++-static int phylink_validate_phy(struct phylink *pl, struct phy_device *phy,
++-				unsigned long *supported,
++-				struct phylink_link_state *state)
++-{
++-	DECLARE_PHY_INTERFACE_MASK(interfaces);
++-
++-	/* If the PHY provides a bitmap of the interfaces it will be using
++-	 * depending on the negotiated media speeds, use this to validate
++-	 * which ethtool link modes can be used.
++-	 */
++-	if (!phy_interface_empty(phy->possible_interfaces)) {
++-		/* We only care about the union of the PHY's interfaces and
++-		 * those which the host supports.
++-		 */
++-		phy_interface_and(interfaces, phy->possible_interfaces,
++-				  pl->supported_interfaces);
++-
++-		if (phy_interface_empty(interfaces)) {
++-			phylink_err(pl, "PHY has no common interfaces\n");
++-			return -EINVAL;
++-		}
++-
++-		if (phy_on_sfp(phy)) {
++-			/* If the PHY is on a SFP, limit the interfaces to
++-			 * those that can be used with a SFP module.
++-			 */
++-			phy_interface_and(interfaces, interfaces,
++-					  phylink_sfp_interfaces);
++-
++-			if (phy_interface_empty(interfaces)) {
++-				phylink_err(pl, "SFP PHY's possible interfaces becomes empty\n");
++-				return -EINVAL;
++-			}
++-		}
++-
++-		phylink_dbg(pl, "PHY %s uses interfaces %*pbl, validating %*pbl\n",
++-			    phydev_name(phy),
++-			    (int)PHY_INTERFACE_MODE_MAX,
++-			    phy->possible_interfaces,
++-			    (int)PHY_INTERFACE_MODE_MAX, interfaces);
++-
++-		return phylink_validate_mask(pl, phy, supported, state,
++-					     interfaces);
++-	}
++-
++-	phylink_dbg(pl, "PHY %s doesn't supply possible interfaces\n",
++-		    phydev_name(phy));
++-
++-	/* Check whether we would use rate matching for the proposed interface
++-	 * mode.
++-	 */
++-	state->rate_matching = phy_get_rate_matching(phy, state->interface);
++-
++-	/* Clause 45 PHYs may switch their Serdes lane between, e.g. 10GBASE-R,
++-	 * 5GBASE-R, 2500BASE-X and SGMII if they are not using rate matching.
++-	 * For some interface modes (e.g. RXAUI, XAUI and USXGMII) switching
++-	 * their Serdes is either unnecessary or not reasonable.
++-	 *
++-	 * For these which switch interface modes, we really need to know which
++-	 * interface modes the PHY supports to properly work out which ethtool
++-	 * linkmodes can be supported. For now, as a work-around, we validate
++-	 * against all interface modes, which may lead to more ethtool link
++-	 * modes being advertised than are actually supported.
++-	 */
++-	if (phy->is_c45 && state->rate_matching == RATE_MATCH_NONE &&
++-	    state->interface != PHY_INTERFACE_MODE_RXAUI &&
++-	    state->interface != PHY_INTERFACE_MODE_XAUI &&
++-	    state->interface != PHY_INTERFACE_MODE_USXGMII)
++-		state->interface = PHY_INTERFACE_MODE_NA;
++-
++-	return phylink_validate(pl, supported, state);
++-}
++-
++ static int phylink_bringup_phy(struct phylink *pl, struct phy_device *phy,
++ 			       phy_interface_t interface)
++ {
++-	struct phylink_link_state config;
++-	__ETHTOOL_DECLARE_LINK_MODE_MASK(supported);
++ 	char *irq_str;
++ 	int ret;
++ 
++@@ -2442,18 +2618,17 @@ static int phylink_bringup_phy(struct ph
++ 	 */
++ 	phy_support_asym_pause(phy);
++ 
++-	memset(&config, 0, sizeof(config));
++-	linkmode_copy(supported, phy->supported);
++-	linkmode_copy(config.advertising, phy->advertising);
++-	config.interface = interface;
+++	mutex_lock(&pl->phydev_mutex);
+++	mutex_lock(&phy->lock);
+++	mutex_lock(&pl->state_mutex);
+++
+++	linkmode_copy(pl->phy_advertising, phy->advertising);
++ 
++-	ret = phylink_validate_phy(pl, phy, supported, &config);
+++	ret = phylink_phy_update_capabilities(pl, phy, interface);
++ 	if (ret) {
++-		phylink_warn(pl, "validation of %s with support %*pb and advertisement %*pb failed: %pe\n",
++-			     phy_modes(config.interface),
++-			     __ETHTOOL_LINK_MODE_MASK_NBITS, phy->supported,
++-			     __ETHTOOL_LINK_MODE_MASK_NBITS, config.advertising,
++-			     ERR_PTR(ret));
+++		mutex_unlock(&pl->state_mutex);
+++		mutex_unlock(&phy->lock);
+++		mutex_unlock(&pl->phydev_mutex);
++ 		return ret;
++ 	}
++ 
++@@ -2466,19 +2641,11 @@ static int phylink_bringup_phy(struct ph
++ 		     dev_name(&phy->mdio.dev), phy->drv->name, irq_str);
++ 	kfree(irq_str);
++ 
++-	mutex_lock(&pl->phydev_mutex);
++-	mutex_lock(&phy->lock);
++-	mutex_lock(&pl->state_mutex);
++ 	pl->phy_state.interface = interface;
++ 	pl->phy_state.pause = MLO_PAUSE_NONE;
++ 	pl->phy_state.speed = SPEED_UNKNOWN;
++ 	pl->phy_state.duplex = DUPLEX_UNKNOWN;
++ 	pl->phy_state.rate_matching = RATE_MATCH_NONE;
++-	linkmode_copy(pl->supported, supported);
++-	linkmode_copy(pl->link_config.advertising, config.advertising);
++-
++-	/* Restrict the phy advertisement according to the MAC support. */
++-	linkmode_copy(phy->advertising, config.advertising);
++ 
++ 	/* If the MAC supports phylink managed EEE, restrict the EEE
++ 	 * advertisement according to the MAC's LPI capabilities.
++@@ -3357,6 +3524,7 @@ static bool phylink_validate_pcs_inband_
++ int phylink_ethtool_ksettings_set(struct phylink *pl,
++ 				  const struct ethtool_link_ksettings *kset)
++ {
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(requested_advertising);
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(support);
++ 	const struct link_capabilities *c;
++ 	struct phylink_link_state config;
++@@ -3365,6 +3533,7 @@ int phylink_ethtool_ksettings_set(struct
++ 
++ 	if (pl->phydev) {
++ 		struct ethtool_link_ksettings phy_kset = *kset;
+++		int ret;
++ 
++ 		linkmode_and(phy_kset.link_modes.advertising,
++ 			     phy_kset.link_modes.advertising,
++@@ -3388,7 +3557,15 @@ int phylink_ethtool_ksettings_set(struct
++ 		 *   the presence of a PHY, this should not be changed as that
++ 		 *   should be determined from the media side advertisement.
++ 		 */
++-		return phy_ethtool_ksettings_set(pl->phydev, &phy_kset);
+++		ret = phy_ethtool_ksettings_set(pl->phydev, &phy_kset);
+++		if (!ret) {
+++			mutex_lock(&pl->state_mutex);
+++			linkmode_copy(pl->phy_advertising,
+++				      phy_kset.link_modes.advertising);
+++			mutex_unlock(&pl->state_mutex);
+++		}
+++
+++		return ret;
++ 	}
++ 
++ 	config = pl->link_config;
++@@ -3446,6 +3623,7 @@ int phylink_ethtool_ksettings_set(struct
++ 	 */
++ 	linkmode_mod_bit(ETHTOOL_LINK_MODE_Autoneg_BIT, config.advertising,
++ 			 kset->base.autoneg == AUTONEG_ENABLE);
+++	linkmode_copy(requested_advertising, config.advertising);
++ 
++ 	/* If this link is with an SFP, ensure that changes to advertised modes
++ 	 * also cause the associated interface to be selected such that the
++@@ -3493,6 +3671,7 @@ int phylink_ethtool_ksettings_set(struct
++ 		return -EINVAL;
++ 
++ 	mutex_lock(&pl->state_mutex);
+++	phylink_update_user_disabled_advertising(pl, requested_advertising);
++ 	pl->link_config.speed = config.speed;
++ 	pl->link_config.duplex = config.duplex;
++ 
++@@ -3976,19 +4155,34 @@ static void phylink_sfp_detach(void *ups
++ }
++ 
++ static phy_interface_t phylink_choose_sfp_interface(struct phylink *pl,
++-						    const unsigned long *intf)
+++						    const unsigned long *intf,
+++						    const unsigned long *supported,
+++						    const struct phylink_link_state *state)
++ {
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(tmp_supported);
+++	struct phylink_link_state tmp_state;
++ 	phy_interface_t interface;
++ 	size_t i;
++ 
++-	interface = PHY_INTERFACE_MODE_NA;
++-	for (i = 0; i < ARRAY_SIZE(phylink_sfp_interface_preference); i++)
++-		if (test_bit(phylink_sfp_interface_preference[i], intf)) {
++-			interface = phylink_sfp_interface_preference[i];
++-			break;
++-		}
+++	for (i = 0; i < ARRAY_SIZE(phylink_sfp_interface_preference); i++) {
+++		interface = phylink_sfp_interface_preference[i];
+++		if (!test_bit(interface, intf))
+++			continue;
++ 
++-	return interface;
+++		tmp_state = *state;
+++		tmp_state.interface = interface;
+++		linkmode_copy(tmp_supported, supported);
+++		if (phylink_validate(pl, tmp_supported, &tmp_state))
+++			continue;
+++
+++		/* Skip this preferred interface if user-disabled in advertising */
+++		linkmode_andnot(tmp_state.advertising, tmp_state.advertising,
+++				pl->user_disabled_advertising);
+++		if (!phylink_is_empty_linkmode(tmp_state.advertising))
+++			return interface;
+++	}
+++
+++	return PHY_INTERFACE_MODE_NA;
++ }
++ 
++ static void phylink_sfp_set_config(struct phylink *pl, unsigned long *supported,
++@@ -4006,6 +4200,11 @@ static void phylink_sfp_set_config(struc
++ 		changed = true;
++ 	}
++ 
+++	linkmode_copy(pl->advertising, state->advertising);
+++	if (!pl->phydev)
+++		linkmode_andnot(state->advertising, pl->advertising,
+++				pl->user_disabled_advertising);
+++
++ 	if (!linkmode_equal(pl->link_config.advertising, state->advertising)) {
++ 		linkmode_copy(pl->link_config.advertising, state->advertising);
++ 		changed = true;
++@@ -4082,8 +4281,8 @@ static int phylink_sfp_config_phy(struct
++ static int phylink_sfp_config_optical(struct phylink *pl)
++ {
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(support);
+++	__ETHTOOL_DECLARE_LINK_MODE_MASK(sfp_supported);
++ 	struct phylink_link_state config;
++-	enum inband_type inband_type;
++ 	phy_interface_t interface;
++ 	int ret;
++ 
++@@ -4105,15 +4304,16 @@ static int phylink_sfp_config_optical(st
++ 
++ 	memset(&config, 0, sizeof(config));
++ 	linkmode_copy(support, pl->sfp_support);
+++	linkmode_copy(sfp_supported, support);
++ 	linkmode_copy(config.advertising, pl->sfp_support);
++ 	config.speed = SPEED_UNKNOWN;
++ 	config.duplex = DUPLEX_UNKNOWN;
++ 	config.pause = MLO_PAUSE_AN;
++ 
++-	/* For all the interfaces that are supported, reduce the sfp_support
+++	/* For all the interfaces that are supported, reduce the temporary
++ 	 * mask to only those link modes that can be supported.
++ 	 */
++-	ret = phylink_validate_mask(pl, NULL, pl->sfp_support, &config,
+++	ret = phylink_validate_mask(pl, NULL, sfp_supported, &config,
++ 				    pl->sfp_interfaces);
++ 	if (ret) {
++ 		phylink_err(pl, "unsupported SFP module: validation with support %*pb failed\n",
++@@ -4121,7 +4321,8 @@ static int phylink_sfp_config_optical(st
++ 		return ret;
++ 	}
++ 
++-	interface = phylink_choose_sfp_interface(pl, pl->sfp_interfaces);
+++	interface = phylink_choose_sfp_interface(pl, pl->sfp_interfaces,
+++						 sfp_supported, &config);
++ 	if (interface == PHY_INTERFACE_MODE_NA) {
++ 		phylink_err(pl, "failed to select SFP interface\n");
++ 		return -EINVAL;
++@@ -4130,22 +4331,8 @@ static int phylink_sfp_config_optical(st
++ 	phylink_dbg(pl, "optical SFP: chosen %s interface\n",
++ 		    phy_modes(interface));
++ 
++-	inband_type = phylink_get_inband_type(interface);
++-	if (inband_type == INBAND_NONE) {
++-		/* If this is the sole interface, and there is no inband
++-		 * support, clear the advertising mask and Autoneg bit in
++-		 * the support mask. Otherwise, just clear the Autoneg bit
++-		 * in the advertising mask.
++-		 */
++-		if (phy_interface_weight(pl->sfp_interfaces) == 1) {
++-			linkmode_clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT,
++-					   pl->sfp_support);
++-			linkmode_zero(config.advertising);
++-		} else {
++-			linkmode_clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT,
++-					   config.advertising);
++-		}
++-	}
+++	phylink_sfp_update_capabilities(pl, sfp_supported, &config,
+++					interface);
++ 
++ 	if (!phylink_validate_pcs_inband_autoneg(pl, interface,
++ 						 config.advertising)) {
++@@ -4166,7 +4353,7 @@ static int phylink_sfp_config_optical(st
++ 
++ 	pl->link_port = pl->sfp_port;
++ 
++-	phylink_sfp_set_config(pl, pl->sfp_support, &config, false);
+++	phylink_sfp_set_config(pl, sfp_supported, &config, false);
++ 
++ 	return 0;
++ }
+diff --git a/target/linux/generic/pending-7.4/737-08-net-phylink-support-PCS-provider-release.patch b/target/linux/generic/pending-7.4/737-08-net-phylink-support-PCS-provider-release.patch
+new file mode 100644
+index 0000000000..55c21cd957
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-08-net-phylink-support-PCS-provider-release.patch
+@@ -0,0 +1,557 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 8/15] net: phylink: support PCS provider release
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:48 +0100
++Message-Id: <20261117123956.11981-9-ansuelsmth@gmail.com>
++
++Add support for release of fwnode PCS from a PCS provider.
++This works by creating a global notifier for the PCS provider and
++making each phylink instance that makes use of fwnode subscribe to
++this notifier.
++
++The PCS notifier will emit the event FWNODE_PCS_PROVIDER_DEL every time
++a new PCS provider is released.
++
++phylink will then react to this event and will call the new function
++fwnode_pcs_matches_provider() on each PCS of the phylink instance and
++will check if the PCS is provided by the PCS provider that is getting
++released.
++
++If a related PCS is found, then such PCS is removed from the phylink
++instance PCS list and the supported_interfaces value is updated.
++
++The flag force_major_config is set to make phylink resolve reconfigure
++the interface (even if it didn't change).
++This is needed to handle the special case when the current PCS used
++by phylink is removed and a major_config is needed to propagae the
++configuration change. With this option enabled we also force mac_config
++even if the PHY link is not up for the in-band case.
++
++Finally a phylink resolve is triggered to handle the PCS removal.
++
++Protect every access of phylink pcs_list with state_mutex to handle async
++PCS provider release and capabilities recalculation.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-9-ansuelsmth@gmail.com/
++[ 7.3: hunks rebased onto the 7.3 phylink, which lacks the phy_port series (b8335326fe and the commits around it); the code added is that of the posted revision ]
++---
++ drivers/net/pcs/pcs.c     |  47 +++++++++
++ drivers/net/phy/phylink.c | 203 ++++++++++++++++++++++++++++++++------
++ include/linux/pcs/pcs.h   |  69 +++++++++++++
++ 3 files changed, 289 insertions(+), 30 deletions(-)
++diff --git a/drivers/net/pcs/pcs.c b/drivers/net/pcs/pcs.c
++--- a/drivers/net/pcs/pcs.c
+++++ b/drivers/net/pcs/pcs.c
++@@ -22,6 +22,19 @@ struct fwnode_pcs_provider {
++ 
++ static LIST_HEAD(fwnode_pcs_providers);
++ static DEFINE_MUTEX(fwnode_pcs_mutex);
+++static BLOCKING_NOTIFIER_HEAD(fwnode_pcs_notify_list);
+++
+++int register_fwnode_pcs_notifier(struct notifier_block *nb)
+++{
+++	return blocking_notifier_chain_register(&fwnode_pcs_notify_list, nb);
+++}
+++EXPORT_SYMBOL_GPL(register_fwnode_pcs_notifier);
+++
+++int unregister_fwnode_pcs_notifier(struct notifier_block *nb)
+++{
+++	return blocking_notifier_chain_unregister(&fwnode_pcs_notify_list, nb);
+++}
+++EXPORT_SYMBOL_GPL(unregister_fwnode_pcs_notifier);
++ 
++ struct phylink_pcs *fwnode_pcs_simple_xlate(struct fwnode_reference_args *pcsspec,
++ 					    void *data)
++@@ -74,6 +87,11 @@ void fwnode_pcs_del_provider(struct fwnode_pcs_provider *pp)
++ 
++ 	mutex_unlock(&fwnode_pcs_mutex);
++ 
+++	/* Signal phylink to release any PCS from this provider */
+++	blocking_notifier_call_chain(&fwnode_pcs_notify_list,
+++				     FWNODE_PCS_PROVIDER_DEL,
+++				     pp);
+++
++ 	fwnode_handle_put(pp->fwnode);
++ 	kfree(pp);
++ }
++@@ -183,6 +201,35 @@ struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode, unsigned
++ }
++ EXPORT_SYMBOL_GPL(fwnode_pcs_get);
++ 
+++bool fwnode_pcs_matches_provider(struct fwnode_pcs_provider *provider,
+++				 const struct fwnode_handle *fwnode,
+++				 struct phylink_pcs *pl_pcs)
+++{
+++	struct fwnode_reference_args pcsspec;
+++	int index = 0;
+++	int ret;
+++
+++	while (true) {
+++		struct phylink_pcs *pcs;
+++
+++		ret = fwnode_parse_pcsspec(fwnode, index, NULL, &pcsspec);
+++		if (ret)
+++			return false;
+++
+++		pcs = __fwnode_pcs_get_from_pcsspec_provider(&pcsspec, provider);
+++		if (!IS_ERR(pcs) && pcs == pl_pcs) {
+++			fwnode_handle_put(pcsspec.fwnode);
+++			return true;
+++		}
+++
+++		fwnode_handle_put(pcsspec.fwnode);
+++		index++;
+++	}
+++
+++	return false;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_matches_provider);
+++
++ unsigned int fwnode_phylink_pcs_count(struct fwnode_handle *fwnode)
++ {
++ 	struct fwnode_reference_args out_args;
++diff --git a/drivers/net/phy/phylink.c b/drivers/net/phy/phylink.c
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -11,8 +11,10 @@
++ #include <linux/gpio/consumer.h>
++ #include <linux/lockdep.h>
++ #include <linux/netdevice.h>
+++#include <linux/notifier.h>
++ #include <linux/of.h>
++ #include <linux/of_mdio.h>
+++#include <linux/pcs/pcs.h>
++ #include <linux/phy.h>
++ #include <linux/phy_fixed.h>
++ #include <linux/phy_link_topology.h>
++@@ -38,6 +40,7 @@ enum {
++ 	PCS_STATE_DOWN = 0,
++ 	PCS_STATE_STARTING,
++ 	PCS_STATE_STARTED,
+++	PCS_STATE_DETACHING,
++ };
++ 
++ /**
++@@ -70,6 +73,7 @@ struct phylink {
++ 
++ 	/* List of available PCS */
++ 	struct list_head pcs_list;
+++	struct notifier_block fwnode_pcs_nb;
++ 
++ 	/* What interface are supported by the current link.
++ 	 * Can change on removal or addition of new PCS.
++@@ -934,13 +938,15 @@ static int phylink_parse_fixedlink(struct phylink *pl,
++ 			     pl->link_config.speed);
++ 
++ 	mutex_lock(&pl->state_mutex);
+++
++ 	ret = phylink_parse_fixedlink_capabilities(pl, &pl->link_config);
++-	mutex_unlock(&pl->state_mutex);
++ 	if (ret)
++ 		phylink_warn(pl, "fixed link %s duplex %dMbps not recognised\n",
++ 			     pl->link_config.duplex == DUPLEX_FULL ? "full" : "half",
++ 			     pl->link_config.speed);
++ 
+++	mutex_unlock(&pl->state_mutex);
+++
++ 	pl->link_config.link = 1;
++ 	pl->link_config.an_complete = 1;
++ 
++@@ -1154,6 +1160,9 @@ static unsigned int phylink_inband_caps(struct phylink *pl,
++ 					 phy_interface_t interface)
++ {
++ 	struct phylink_pcs *pcs = NULL;
+++	int ret = 0;
+++
+++	mutex_lock(&pl->state_mutex);
++ 
++ 	if (pl->mac_ops->mac_select_pcs) {
++ 		pcs = pl->mac_ops->mac_select_pcs(pl->config,
++@@ -1170,9 +1179,14 @@ static unsigned int phylink_inband_caps(struct phylink *pl,
++ 	}
++ 
++ 	if (IS_ERR_OR_NULL(pcs))
++-		return 0;
+++		goto exit;
++ 
++-	return phylink_pcs_inband_caps(pcs, interface);
+++	ret = phylink_pcs_inband_caps(pcs, interface);
+++
+++exit:
+++	mutex_unlock(&pl->state_mutex);
+++
+++	return ret;
++ }
++ 
++ static void phylink_pcs_poll_stop(struct phylink *pl)
++@@ -1713,7 +1727,9 @@ static void phylink_mac_initial_config(struct phylink *pl, bool force_restart)
++ 	phylink_apply_manual_flow(pl, &link_state);
++ 	if (phy)
++ 		mutex_lock(&phy->lock);
+++	mutex_lock(&pl->state_mutex);
++ 	phylink_major_config(pl, force_restart, &link_state);
+++	mutex_unlock(&pl->state_mutex);
++ 	if (phy)
++ 		mutex_unlock(&phy->lock);
++ }
++@@ -2143,6 +2159,9 @@ static int phylink_fill_available_pcs(struct phylink *pl,
++ 	if (!pcss)
++ 		return -ENOMEM;
++ 
+++	/* Lock state_mutex while filling to handle PCS notify */
+++	mutex_lock(&pl->state_mutex);
+++
++ 	ret = config->fill_available_pcs(config, pcss, config->num_possible_pcs);
++ 	if (ret < 0)
++ 		goto out;
++@@ -2162,6 +2181,8 @@ static int phylink_fill_available_pcs(struct phylink *pl,
++ 	}
++ 
++ out:
+++	mutex_unlock(&pl->state_mutex);
+++
++ 	kfree(pcss);
++ 
++ 	return ret;
++@@ -2350,6 +2371,11 @@ static void phylink_update_capabilities(struct phylink *pl,
++ 							config->interface);
++ 			linkmode_copy(pl->supported, supported);
++ 			linkmode_copy(pl->advertising, config->advertising);
+++		} else {
+++			/* No SFP modes remain usable with the current interfaces. */
+++			linkmode_zero(pl->supported);
+++			linkmode_zero(pl->advertising);
+++			linkmode_zero(config->advertising);
++ 		}
++ 
++ 		goto exit;
++@@ -2425,6 +2451,133 @@ void phylink_update_mac_pause_capabilities(struct phylink *pl, unsigned long mac
++ }
++ EXPORT_SYMBOL_GPL(phylink_update_mac_pause_capabilities);
++ 
+++static void phylink_del_pcs(struct phylink *pl, struct phylink_pcs *pcs)
+++{
+++	ASSERT_RTNL();
+++
+++	lockdep_assert_held(&pl->state_mutex);
+++
+++	rcu_assign_pointer(pcs->phylink, NULL);
+++	synchronize_rcu();
+++	list_del(&pcs->list);
+++
+++	/*
+++	 * Check if we are removing the PCS currently
+++	 * in use by this phylink instance. If this is the case,
+++	 * tear down the link, force phylink resolve to reconfigure the
+++	 * interface mode, disable the current PCS and set the
+++	 * phylink PCS to NULL.
+++	 */
+++	if (pl->pcs == pcs) {
+++		if (pl->old_link_state) {
+++			phylink_link_down(pl);
+++			pl->old_link_state = false;
+++		}
+++		if (pl->cfg_link_an_mode == MLO_AN_INBAND)
+++			timer_delete_sync(&pl->link_poll);
+++
+++		if (pl->pcs_state != PCS_STATE_DOWN)
+++			phylink_pcs_disable(pl->pcs);
+++
+++		if (!pl->phylink_disable_state)
+++			pl->force_major_config = true;
+++
+++		WRITE_ONCE(pl->pcs, NULL);
+++	}
+++}
+++
+++static int pcs_provider_notify(struct notifier_block *self,
+++			       unsigned long val, void *data)
+++{
+++	struct phylink *pl = container_of(self, struct phylink, fwnode_pcs_nb);
+++	struct fwnode_pcs_provider *pp = data;
+++	struct phylink_pcs *pcs, *tmp;
+++	struct phy_device *phydev;
+++	bool resolve = false;
+++
+++	rtnl_lock();
+++	mutex_lock(&pl->phydev_mutex);
+++	phydev = pl->phydev;
+++	if (phydev)
+++		mutex_lock(&phydev->lock);
+++	mutex_lock(&pl->state_mutex);
+++
+++	/* phylink instance is being destroyed, ignore any event */
+++	if (pl->pcs_state == PCS_STATE_DETACHING)
+++		goto exit;
+++
+++	/*
+++	 * Loop all the PCS for phylink instance and check if
+++	 * this notification is relevant for some of them.
+++	 */
+++	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list) {
+++		if (!fwnode_pcs_matches_provider(pp, pl->fwnode, pcs))
+++			continue;
+++
+++		phylink_del_pcs(pl, pcs);
+++		resolve = true;
+++	}
+++
+++	/* Exit early if nothing has changed */
+++	if (!resolve)
+++		goto exit;
+++
+++	/* Refresh supported interfaces */
+++	phy_interface_copy(pl->supported_interfaces,
+++			   pl->config->supported_interfaces);
+++	list_for_each_entry(pcs, &pl->pcs_list, list)
+++		phy_interface_or(pl->supported_interfaces,
+++				 pl->supported_interfaces,
+++				 pcs->supported_interfaces);
+++
+++	/* Recalculate capabilities */
+++	phylink_update_capabilities(pl, &pl->link_config);
+++
+++exit:
+++	mutex_unlock(&pl->state_mutex);
+++	if (phydev)
+++		mutex_unlock(&phydev->lock);
+++	mutex_unlock(&pl->phydev_mutex);
+++	rtnl_unlock();
+++
+++	if (resolve)
+++		phylink_run_resolve(pl);
+++
+++	return resolve ? NOTIFY_OK : NOTIFY_DONE;
+++}
+++
+++static void phylink_detach_pcss(struct phylink *pl)
+++{
+++	struct phylink_pcs *pcs, *tmp;
+++	bool rcu_sync = false;
+++
+++	mutex_lock(&pl->state_mutex);
+++
+++	pl->pcs_state = PCS_STATE_DETACHING;
+++
+++	/* Remove every PCS from phylink PCS list */
+++	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list) {
+++		rcu_assign_pointer(pcs->phylink, NULL);
+++		list_del(&pcs->list);
+++		rcu_sync = true;
+++	}
+++
+++	if (pl->pcs) {
+++		rcu_assign_pointer(pl->pcs->phylink, NULL);
+++		WRITE_ONCE(pl->pcs, NULL);
+++		rcu_sync = true;
+++	}
+++
+++	if (rcu_sync)
+++		synchronize_rcu();
+++
+++	mutex_unlock(&pl->state_mutex);
+++
+++	/* Unregister notifier for late PCS attach */
+++	if (pl->fwnode_pcs_nb.notifier_call)
+++		unregister_fwnode_pcs_notifier(&pl->fwnode_pcs_nb);
+++}
+++
++ /**
++  * phylink_create() - create a phylink instance
++  * @config: a pointer to the target &struct phylink_config
++@@ -2446,7 +2599,7 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 			       phy_interface_t iface,
++ 			       const struct phylink_mac_ops *mac_ops)
++ {
++-	struct phylink_pcs *tmp, *pcs;
+++	struct phylink_pcs *pcs;
++ 	struct phylink *pl;
++ 	int ret;
++ 
++@@ -2515,10 +2668,18 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 	__set_bit(PHYLINK_DISABLE_STOPPED, &pl->phylink_disable_state);
++ 	timer_setup(&pl->link_poll, phylink_fixed_poll, 0);
++ 
+++	/* First register notifier for hotplug PCS events */
+++	if (!phy_interface_empty(config->pcs_interfaces)) {
+++		pl->fwnode_pcs_nb.notifier_call = pcs_provider_notify;
+++		register_fwnode_pcs_notifier(&pl->fwnode_pcs_nb);
+++	}
+++
++ 	/* Fill the PCS list with available PCS from phylink config */
++ 	ret = phylink_fill_available_pcs(pl, config);
++ 	if (ret < 0)
++-		goto free_pl;
+++		goto unregister_pcs_notify;
+++
+++	mutex_lock(&pl->state_mutex);
++ 
++ 	/* Link available PCS to phylink */
++ 	list_for_each_entry(pcs, &pl->pcs_list, list)
++@@ -2533,13 +2694,13 @@ struct phylink *phylink_create(struct phylink_config *config,
++ 				 pl->supported_interfaces,
++ 				 pcs->supported_interfaces);
++ 
++-	mutex_lock(&pl->state_mutex);
++ 	phylink_update_capabilities(pl, &pl->link_config);
+++
++ 	mutex_unlock(&pl->state_mutex);
++ 
++ 	ret = phylink_parse_mode(pl, fwnode);
++ 	if (ret < 0)
++-		goto unlink_pcs_list;
+++		goto unregister_pcs_notify;
++ 
++ 	if (pl->cfg_link_an_mode == MLO_AN_FIXED) {
++ 		ret = phylink_parse_fixedlink(pl, fwnode);
++@@ -2558,14 +2719,10 @@ struct phylink *phylink_create(struct phylink_config *config,
++ release_link_gpio:
++ 	if (pl->link_gpio)
++ 		gpiod_put(pl->link_gpio);
++-unlink_pcs_list:
++-	list_for_each_entry(pcs, &pl->pcs_list, list)
++-		rcu_assign_pointer(pcs->phylink, NULL);
++-
++-	synchronize_rcu();
++-
++-	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
++-		list_del(&pcs->list);
+++unregister_pcs_notify:
+++	phylink_detach_pcss(pl);
+++	/* previous PCS notifier might have queued a resolve, cancel it */
+++	cancel_work_sync(&pl->resolve);
++ free_pl:
++ 	fwnode_handle_put(pl->fwnode);
++ 	kfree(pl);
++@@ -2584,29 +2741,15 @@ EXPORT_SYMBOL_GPL(phylink_create);
++  */
++ void phylink_destroy(struct phylink *pl)
++ {
++-	struct phylink_pcs *pcs, *tmp;
++-
++ 	sfp_bus_del_upstream(pl->sfp_bus);
++ 	phylink_destroy_sfp_cage_port(pl);
++ 	if (pl->link_gpio)
++ 		gpiod_put(pl->link_gpio);
++ 
++-	/* Remove phylink instance from every PCS */
++-	list_for_each_entry(pcs, &pl->pcs_list, list)
++-		rcu_assign_pointer(pcs->phylink, NULL);
++-
++-	if (pl->pcs)
++-		rcu_assign_pointer(pl->pcs->phylink, NULL);
++-
++-	if (pl->pcs || !list_empty(&pl->pcs_list))
++-		synchronize_rcu();
+++	phylink_detach_pcss(pl);
++ 
++ 	cancel_work_sync(&pl->resolve);
++ 
++-	/* Remove every PCS from phylink PCS list */
++-	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list)
++-		list_del(&pcs->list);
++-
++ 	fwnode_handle_put(pl->fwnode);
++ 
++ 	kfree(pl);
++diff --git a/include/linux/pcs/pcs.h b/include/linux/pcs/pcs.h
++--- a/include/linux/pcs/pcs.h
+++++ b/include/linux/pcs/pcs.h
++@@ -4,7 +4,38 @@
++ 
++ #include <linux/phylink.h>
++ 
+++enum fwnode_pcs_notify_event {
+++	FWNODE_PCS_PROVIDER_DEL,
+++};
+++
+++struct fwnode_pcs_provider;
+++
++ #if IS_ENABLED(CONFIG_FWNODE_PCS)
+++/**
+++ * register_fwnode_pcs_notifier - Register a notifier block for fwnode
+++ *				  PCS events
+++ * @nb: pointer to the notifier block
+++ *
+++ * Registers a notifier block to the fwnode_pcs_notify_list blocking
+++ * notifier chain. This allows phylink instance to subscribe for
+++ * PCS provider events.
+++ *
+++ * Returns: 0 or a negative error.
+++ */
+++int register_fwnode_pcs_notifier(struct notifier_block *nb);
+++
+++/**
+++ * unregister_fwnode_pcs_notifier - Unregister a notifier block for fwnode
+++ *				    PCS events
+++ * @nb: pointer to the notifier block
+++ *
+++ * Unregisters a notifier block to the fwnode_pcs_notify_list blocking
+++ * notifier chain.
+++ *
+++ * Returns: 0 or a negative error.
+++ */
+++int unregister_fwnode_pcs_notifier(struct notifier_block *nb);
+++
++ /**
++  * fwnode_pcs_get - Retrieves a PCS from a firmware node
++  * @fwnode: firmware node
++@@ -19,6 +50,27 @@
++ struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode,
++ 				   unsigned int index);
++ 
+++/**
+++ * fwnode_pcs_matches_provider() - Check whether a PCS belongs to a provider
+++ * @provider: PCS provider to check
+++ * @fwnode: firmware node containing the PCS references
+++ * @pl_pcs: PCS to check
+++ *
+++ * Parse the PCS references from the "pcs-handle" property of a firmware node
+++ * and use provider to determine whether pl_pcs is one of the PCS provided by
+++ * provider.
+++ *
+++ * This function is intended to be used when handling provider removal
+++ * notifications, where the provider is already known and its PCS need to be
+++ * identified among the PCS associated with a phylink instance.
+++ *
+++ * Returns: true if pl_pcs is provided by provider and referenced by fwnode,
+++ * false otherwise.
+++ */
+++bool fwnode_pcs_matches_provider(struct fwnode_pcs_provider *provider,
+++				 const struct fwnode_handle *fwnode,
+++				 struct phylink_pcs *pl_pcs);
+++
++ /**
++  * fwnode_phylink_pcs_count - Count PCS entries described in firmware node
++  * @fwnode: firmware node
++@@ -52,12 +104,29 @@ int fwnode_phylink_pcs_parse(struct fwnode_handle *fwnode,
++ 			     struct phylink_pcs **available_pcs,
++ 			     unsigned int num_pcs);
++ #else
+++static inline int register_fwnode_pcs_notifier(struct notifier_block *nb)
+++{
+++	return -EOPNOTSUPP;
+++}
+++
+++static inline int unregister_fwnode_pcs_notifier(struct notifier_block *nb)
+++{
+++	return -EOPNOTSUPP;
+++}
+++
++ static inline struct phylink_pcs *fwnode_pcs_get(const struct fwnode_handle *fwnode,
++ 						 unsigned int index)
++ {
++ 	return ERR_PTR(-ENOENT);
++ }
++ 
+++static inline bool fwnode_pcs_matches_provider(struct fwnode_pcs_provider *provider,
+++					       const struct fwnode_handle *fwnode,
+++					       struct phylink_pcs *pl_pcs)
+++{
+++	return false;
+++}
+++
++ static inline unsigned int fwnode_phylink_pcs_count(struct fwnode_handle *fwnode)
++ {
++ 	return 0;
+diff --git a/target/linux/generic/pending-7.4/737-09-net-phylink-support-late-PCS-provider-attach.patch b/target/linux/generic/pending-7.4/737-09-net-phylink-support-late-PCS-provider-attach.patch
+new file mode 100644
+index 0000000000..38aab17155
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-09-net-phylink-support-late-PCS-provider-attach.patch
+@@ -0,0 +1,322 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 9/15] net: phylink: support late PCS provider attach
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:49 +0100
++Message-Id: <20261117123956.11981-10-ansuelsmth@gmail.com>
++
++Add support for late PCS provider attachment to a phylink instance.
++Similar to FWNODE_PCS_PROVIDER_DEL, FWNODE_PCS_PROVIDER_ADD is added to
++address the case where a PCS provider is added after a phylink instance is
++created and started.
++
++The PCS notifier will emit the event FWNODE_PCS_PROVIDER_ADD every time
++a new PCS provider is added.
++
++If a related PCS is found, then such PCS is added to the phylink
++instance PCS list.
++
++Such PCS is then linked to the phylink instance and the supported
++interfaces of the phylink instance get refreshed.
++
++If we are in a major_config_failed scenario an interface reconfiguration
++is triggered in the next phylink resolve with a new phylink resolve right
++after with the new AN mode reevaluated if a new PCS is selected.
++
++In the example scenario where the link was previously torn down due to
++removal of PCS, the link will be established again as the PCS came back
++and is now available to phylink.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-10-ansuelsmth@gmail.com/
++[ 7.3: hunks rebased onto the 7.3 phylink, which lacks the phy_port series (b8335326fe and the commits around it); the code added is that of the posted revision ]
++---
++ drivers/net/pcs/pcs.c     |  22 ++++++++
++ drivers/net/phy/phylink.c | 110 ++++++++++++++++++++++++++++++--------
++ include/linux/pcs/pcs.h   |  31 +++++++++++
++ 3 files changed, 141 insertions(+), 22 deletions(-)
++
++--- a/drivers/net/pcs/pcs.c
+++++ b/drivers/net/pcs/pcs.c
++@@ -69,6 +69,10 @@ fwnode_pcs_add_provider(struct fwnode_ha
++ 
++ 	mutex_unlock(&fwnode_pcs_mutex);
++ 
+++	blocking_notifier_call_chain(&fwnode_pcs_notify_list,
+++				     FWNODE_PCS_PROVIDER_ADD,
+++				     pp);
+++
++ 	pr_debug("Added pcs provider from %pfwf\n", fwnode);
++ 
++ 	return pp;
++@@ -201,6 +205,24 @@ struct phylink_pcs *fwnode_pcs_get(const
++ }
++ EXPORT_SYMBOL_GPL(fwnode_pcs_get);
++ 
+++struct phylink_pcs *fwnode_pcs_get_from_provider(struct fwnode_pcs_provider *provider,
+++						 const struct fwnode_handle *fwnode,
+++						 int index)
+++{
+++	struct fwnode_reference_args pcsspec;
+++	struct phylink_pcs *pcs;
+++	int ret;
+++
+++	ret = fwnode_parse_pcsspec(fwnode, index, NULL, &pcsspec);
+++	if (ret)
+++		return ERR_PTR(ret);
+++
+++	pcs = __fwnode_pcs_get_from_pcsspec_provider(&pcsspec, provider);
+++	fwnode_handle_put(pcsspec.fwnode);
+++	return pcs;
+++}
+++EXPORT_SYMBOL_GPL(fwnode_pcs_get_from_provider);
+++
++ bool fwnode_pcs_matches_provider(struct fwnode_pcs_provider *provider,
++ 				 const struct fwnode_handle *fwnode,
++ 				 struct phylink_pcs *pl_pcs)
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -110,6 +110,7 @@ struct phylink {
++ 
++ 	struct sfp_bus *sfp_bus;
++ 	bool sfp_may_have_phy;
+++	DECLARE_PHY_INTERFACE_MASK(sfp_module_interfaces);
++ 	DECLARE_PHY_INTERFACE_MASK(sfp_interfaces);
++ 	__ETHTOOL_DECLARE_LINK_MODE_MASK(sfp_support);
++ 	u8 sfp_port;
++@@ -2076,6 +2077,35 @@ int phylink_set_fixed_link(struct phylin
++ }
++ EXPORT_SYMBOL_GPL(phylink_set_fixed_link);
++ 
+++static bool phylink_add_pcs(struct phylink *pl, struct phylink_pcs *pcs)
+++{
+++	struct phylink_pcs *tmp;
+++
+++	/*
+++	 * Make sure state mutex is locked to protect concurrent
+++	 * access to phylink instance PCS list from
+++	 * initial fill_available_pcs and late PCS attach
+++	 */
+++	lockdep_assert_held(&pl->state_mutex);
+++
+++	/* Make sure PCS is not already in the list */
+++	list_for_each_entry(tmp, &pl->pcs_list, list)
+++		if (tmp == pcs)
+++			return false;
+++
+++	if (WARN(rcu_access_pointer(pcs->phylink),
+++		 "%s: PCS already attached to a phylink instance\n",
+++		 __func__))
+++		return false;
+++
+++	list_add_tail(&pcs->list, &pl->pcs_list);
+++
+++	/* Link PCS to phylink */
+++	rcu_assign_pointer(pcs->phylink, pl);
+++
+++	return true;
+++}
+++
++ static int phylink_fill_available_pcs(struct phylink *pl,
++ 				      struct phylink_config *config)
++ {
++@@ -2108,12 +2138,7 @@ static int phylink_fill_available_pcs(st
++ 		if (!pcs)
++ 			continue;
++ 
++-		if (WARN(rcu_access_pointer(pcs->phylink),
++-			 "%s: PCS already attached to a phylink instance\n",
++-			 __func__))
++-			continue;
++-
++-		list_add_tail(&pcs->list, &pl->pcs_list);
+++		phylink_add_pcs(pl, pcs);
++ 	}
++ 
++ out:
++@@ -2294,11 +2319,24 @@ static void phylink_update_capabilities(
++ 		goto exit;
++ 	}
++ 
++-	/* Revalidate the SFP module modes against every available interface. */
+++	/* Revalidate SFP modes against interfaces currently supported by the
+++	 * MAC and PCS. Keep the module's interface list intact so a later PCS
+++	 * addition can make an interface usable again.
+++	 */
++ 	if (pl->sfp_bus && !pl->phydev && config->interface &&
++-	    !phy_interface_empty(pl->sfp_interfaces)) {
+++	    !phy_interface_empty(pl->sfp_module_interfaces)) {
++ 		__ETHTOOL_DECLARE_LINK_MODE_MASK(supported);
++ 
+++		phy_interface_and(pl->sfp_interfaces,
+++				  pl->sfp_module_interfaces,
+++				  pl->supported_interfaces);
+++		if (phy_interface_empty(pl->sfp_interfaces)) {
+++			linkmode_zero(pl->supported);
+++			linkmode_zero(pl->advertising);
+++			linkmode_zero(config->advertising);
+++			goto exit;
+++		}
+++
++ 		linkmode_copy(supported, pl->sfp_support);
++ 		linkmode_copy(config->advertising, pl->sfp_support);
++ 		if (!__phylink_validate_mask(pl, NULL, supported, config,
++@@ -2430,6 +2468,7 @@ static int pcs_provider_notify(struct no
++ 	struct phylink_pcs *pcs, *tmp;
++ 	struct phy_device *phydev;
++ 	bool resolve = false;
+++	int count, i;
++ 
++ 	rtnl_lock();
++ 	mutex_lock(&pl->phydev_mutex);
++@@ -2442,16 +2481,44 @@ static int pcs_provider_notify(struct no
++ 	if (pl->pcs_state == PCS_STATE_DETACHING)
++ 		goto exit;
++ 
++-	/*
++-	 * Loop all the PCS for phylink instance and check if
++-	 * this notification is relevant for some of them.
++-	 */
++-	list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list) {
++-		if (!fwnode_pcs_matches_provider(pp, pl->fwnode, pcs))
++-			continue;
+++	switch (val) {
+++	case FWNODE_PCS_PROVIDER_ADD:
+++		count = fwnode_phylink_pcs_count(pl->fwnode);
+++		for (i = 0; i < count; i++) {
+++			pcs = fwnode_pcs_get_from_provider(pp, pl->fwnode, i);
+++			if (IS_ERR_OR_NULL(pcs))
+++				continue;
+++
+++			/* Trigger a resolve only if a PCS is actually added */
+++			if (phylink_add_pcs(pl, pcs))
+++				resolve = true;
+++		}
+++
+++		/*
+++		 * Force an interface reconfig if major config failed.
+++		 * Configure link_failed to retrigger a resolve a
+++		 * second time to reevaluate AN mode with the new
+++		 * PCS if selected.
+++		 */
+++		if (resolve && pl->major_config_failed) {
+++			pl->force_major_config = true;
+++			pl->link_failed = true;
+++		}
+++
+++		break;
+++	case FWNODE_PCS_PROVIDER_DEL:
+++		/*
+++		 * Loop all the PCS for phylink instance and check if
+++		 * this notification is relevant for some of them.
+++		 */
+++		list_for_each_entry_safe(pcs, tmp, &pl->pcs_list, list) {
+++			if (!fwnode_pcs_matches_provider(pp, pl->fwnode, pcs))
+++				continue;
++ 
++-		phylink_del_pcs(pl, pcs);
++-		resolve = true;
+++			phylink_del_pcs(pl, pcs);
+++			resolve = true;
+++		}
+++		break;
++ 	}
++ 
++ 	/* Exit early if nothing has changed */
++@@ -2617,10 +2684,6 @@ struct phylink *phylink_create(struct ph
++ 
++ 	mutex_lock(&pl->state_mutex);
++ 
++-	/* Link available PCS to phylink */
++-	list_for_each_entry(pcs, &pl->pcs_list, list)
++-		rcu_assign_pointer(pcs->phylink, pl);
++-
++ 	phy_interface_copy(pl->supported_interfaces,
++ 			   pl->config->supported_interfaces);
++ 
++@@ -4378,6 +4441,7 @@ static int phylink_sfp_config_phy(struct
++ 
++ 	/* We're not using pl->sfp_interfaces, so clear it. */
++ 	phy_interface_zero(pl->sfp_interfaces);
+++	phy_interface_zero(pl->sfp_module_interfaces);
++ 	linkmode_copy(support, phy->supported);
++ 
++ 	memset(&config, 0, sizeof(config));
++@@ -4439,7 +4503,7 @@ static int phylink_sfp_config_optical(st
++ 	 * the SFP module.
++ 	 */
++ 	phy_interface_and(pl->sfp_interfaces, pl->supported_interfaces,
++-			  pl->sfp_interfaces);
+++			  pl->sfp_module_interfaces);
++ 	if (phy_interface_empty(pl->sfp_interfaces)) {
++ 		phylink_err(pl, "unsupported SFP module: no common interface modes\n");
++ 		return -EINVAL;
++@@ -4510,6 +4574,7 @@ static int phylink_sfp_module_insert(voi
++ 	ASSERT_RTNL();
++ 
++ 	caps = sfp_get_module_caps(pl->sfp_bus);
+++	phy_interface_copy(pl->sfp_module_interfaces, caps->interfaces);
++ 	phy_interface_copy(pl->sfp_interfaces, caps->interfaces);
++ 	linkmode_copy(pl->sfp_support, caps->link_modes);
++ 	pl->sfp_may_have_phy = caps->may_have_phy;
++@@ -4527,6 +4592,7 @@ static void phylink_sfp_module_remove(vo
++ 	struct phylink *pl = upstream;
++ 
++ 	phy_interface_zero(pl->sfp_interfaces);
+++	phy_interface_zero(pl->sfp_module_interfaces);
++ }
++ 
++ static int phylink_sfp_module_start(void *upstream)
++--- a/include/linux/pcs/pcs.h
+++++ b/include/linux/pcs/pcs.h
++@@ -5,6 +5,7 @@
++ #include <linux/phylink.h>
++ 
++ enum fwnode_pcs_notify_event {
+++	FWNODE_PCS_PROVIDER_ADD,
++ 	FWNODE_PCS_PROVIDER_DEL,
++ };
++ 
++@@ -51,6 +52,28 @@ struct phylink_pcs *fwnode_pcs_get(const
++ 				   unsigned int index);
++ 
++ /**
+++ * fwnode_pcs_get_from_provider() - Retrieve a PCS from a specific provider
+++ * @provider: PCS provider to use
+++ * @fwnode: firmware node
+++ * @index: index fwnode PCS handle in firmware node
+++ *
+++ * Get a PCS from the firmware node at index specifically provided by
+++ * passed PCS provider.
+++ *
+++ * Unlike fwnode_pcs_get(), this function does not search the global list of
+++ * PCS providers. The caller must provide the provider responsible for the
+++ * referenced PCS.
+++ *
+++ * Returns: a pointer to the phylink_pcs, NULL or a negative error pointer. Can
+++ * return -EINVAL if the PCS provider firmware node doesn't match the referenced
+++ * firmware node or a negative error pointer (or NULL) from the PCS provider
+++ * xlate function for the relevant firmware node and PCS handle index.
+++ */
+++struct phylink_pcs *fwnode_pcs_get_from_provider(struct fwnode_pcs_provider *provider,
+++						 const struct fwnode_handle *fwnode,
+++						 int index);
+++
+++/**
++  * fwnode_pcs_matches_provider() - Check whether a PCS belongs to a provider
++  * @provider: PCS provider to check
++  * @fwnode: firmware node containing the PCS references
++@@ -119,6 +142,14 @@ static inline struct phylink_pcs *fwnode
++ {
++ 	return ERR_PTR(-ENOENT);
++ }
+++
+++static inline struct phylink_pcs *
+++fwnode_pcs_get_from_provider(struct fwnode_pcs_provider *provider,
+++			     const struct fwnode_handle *fwnode,
+++			     int index)
+++{
+++	return ERR_PTR(-ENOENT);
+++}
++ 
++ static inline bool fwnode_pcs_matches_provider(struct fwnode_pcs_provider *provider,
++ 					       const struct fwnode_handle *fwnode,
+diff --git a/target/linux/generic/pending-7.4/737-10-net-phylink-add-.pcs_link_down-PCS-OP.patch b/target/linux/generic/pending-7.4/737-10-net-phylink-add-.pcs_link_down-PCS-OP.patch
+new file mode 100644
+index 0000000000..89fbc5c5c5
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-10-net-phylink-add-.pcs_link_down-PCS-OP.patch
+@@ -0,0 +1,85 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++Subject: [PATCH v22 12/15] net: phylink: add .pcs_link_down PCS OP
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Tue, 17 Nov 2026 13:39:52 +0100
++Message-Id: <20261117123956.11981-13-ansuelsmth@gmail.com>
++
++Permit for PCS driver to define specific operation to tear down the link
++between the MAC and the PCS.
++
++This might be needed for some PCS that reset counter or require special
++reset to correctly work if the link needs to be restored later.
++
++On phylink_link_down() call, the additional phylink_pcs_link_down() will
++be called after .mac_link_down to tear down the link.
++
++PCS driver will need to define .pcs_link_down to make use of this.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++Reviewed-by: Maxime Chevallier <maxime.chevallier@bootlin.com>
++Link: https://lore.kernel.org/all/20261117123956.11981-13-ansuelsmth@gmail.com/
++---
++ drivers/net/phy/phylink.c |  9 +++++++++
++ include/linux/phylink.h   | 12 ++++++++++++
++ 2 files changed, 21 insertions(+)
++
++--- a/drivers/net/phy/phylink.c
+++++ b/drivers/net/phy/phylink.c
++@@ -1138,6 +1138,12 @@ static void phylink_pcs_link_up(struct p
++ 		pcs->ops->pcs_link_up(pcs, neg_mode, interface, speed, duplex);
++ }
++ 
+++static void phylink_pcs_link_down(struct phylink_pcs *pcs)
+++{
+++	if (pcs && pcs->ops->pcs_link_down)
+++		pcs->ops->pcs_link_down(pcs);
+++}
+++
++ static void phylink_pcs_disable_eee(struct phylink_pcs *pcs)
++ {
++ 	if (pcs && pcs->ops->pcs_disable_eee)
++@@ -1850,6 +1856,9 @@ static void phylink_link_down(struct phy
++ 
++ 	pl->mac_ops->mac_link_down(pl->config, pl->act_link_an_mode,
++ 				   pl->cur_interface);
+++
+++	phylink_pcs_link_down(pl->pcs);
+++
++ 	phylink_info(pl, "Link is Down\n");
++ }
++ 
++--- a/include/linux/phylink.h
+++++ b/include/linux/phylink.h
++@@ -528,6 +528,7 @@ struct phylink_pcs {
++  * @pcs_an_restart: restart 802.3z BaseX autonegotiation.
++  * @pcs_link_up: program the PCS for the resolved link configuration
++  *               (where necessary).
+++ * @pcs_link_down: tear down link between MAC and PCS.
++  * @pcs_disable_eee: optional notification to PCS that EEE has been disabled
++  *		     at the MAC.
++  * @pcs_enable_eee: optional notification to PCS that EEE will be enabled at
++@@ -555,6 +556,7 @@ struct phylink_pcs_ops {
++ 	void (*pcs_an_restart)(struct phylink_pcs *pcs);
++ 	void (*pcs_link_up)(struct phylink_pcs *pcs, unsigned int neg_mode,
++ 			    phy_interface_t interface, int speed, int duplex);
+++	void (*pcs_link_down)(struct phylink_pcs *pcs);
++ 	void (*pcs_disable_eee)(struct phylink_pcs *pcs);
++ 	void (*pcs_enable_eee)(struct phylink_pcs *pcs);
++ 	int (*pcs_pre_init)(struct phylink_pcs *pcs);
++@@ -691,6 +693,16 @@ void pcs_link_up(struct phylink_pcs *pcs
++ 		 phy_interface_t interface, int speed, int duplex);
++ 
++ /**
+++ * pcs_link_down() - tear down link between MAC and PCS
+++ * @pcs: a pointer to a &struct phylink_pcs.
+++ *
+++ * This call will be made just after mac_link_down() to inform the PCS the
+++ * link has gone down. PCS should be configured to stop processing packets
+++ * for transmission and reception.
+++ */
+++void pcs_link_down(struct phylink_pcs *pcs);
+++
+++/**
++  * pcs_disable_eee() - Disable EEE at the PCS
++  * @pcs: a pointer to a &struct phylink_pcs
++  *
+diff --git a/target/linux/generic/pending-7.4/737-11-dt-bindings-net-ethernet-controller-permit-to-define.patch b/target/linux/generic/pending-7.4/737-11-dt-bindings-net-ethernet-controller-permit-to-define.patch
+new file mode 100644
+index 0000000000..ac4154b857
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-11-dt-bindings-net-ethernet-controller-permit-to-define.patch
+@@ -0,0 +1,29 @@
++From c5d151dccce7deb62620a7b16418c0d6d6a59720 Mon Sep 17 00:00:00 2001
++From: Christian Marangi <ansuelsmth@gmail.com>
++Date: Mon, 17 Mar 2025 23:07:45 +0100
++Subject: [PATCH 6/7] dt-bindings: net: ethernet-controller: permit to define
++ multiple PCS
++
++Drop the limitation of a single PCS in pcs-handle property. Multiple PCS
++can be defined for an ethrnet-controller node to support various PHY
++interface mode type.
++
++It's very common for SoCs to have a dedicated PCS for SGMII mode and one
++for USXGMII mode.
++
++Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
++---
++ Documentation/devicetree/bindings/net/ethernet-controller.yaml | 2 --
++ 1 file changed, 2 deletions(-)
++
++--- a/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+++++ b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
++@@ -85,8 +85,6 @@ properties:
++ 
++   pcs-handle:
++     $ref: /schemas/types.yaml#/definitions/phandle-array
++-    items:
++-      maxItems: 1
++     description:
++       Specifies a reference to a node representing a PCS PHY device on a MDIO
++       bus to link with an external PHY (phy-handle) if exists.
+diff --git a/target/linux/generic/pending-7.4/737-12-net-ethernet-mtk_eth_soc-improve-probe-deferal.patch b/target/linux/generic/pending-7.4/737-12-net-ethernet-mtk_eth_soc-improve-probe-deferal.patch
+new file mode 100644
+index 0000000000..c0d1d75cf2
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-12-net-ethernet-mtk_eth_soc-improve-probe-deferal.patch
+@@ -0,0 +1,94 @@
++From 035efe8d5a0b5247f0d570968503260984ad9d38 Mon Sep 17 00:00:00 2001
++From: Daniel Golle <daniel@makrotopia.org>
++Date: Fri, 25 Apr 2025 18:22:47 +0100
++Subject: [PATCH] net: ethernet: mtk_eth_soc: improve probe deferal
++
++In case an NVMEM provider for a MAC address returns -EPROBE_DEFER the
++driver currently bails out only after already generating random addresses
++for preceding netdevs and loudly warns about that.
++This results in the warning being displayed multiple times, each time
++with a different random MAC addresses.
++Improve this by first checking if all MAC address providing NVMEM devices
++are ready before resorting to random addresses.
++
++Signed-off-by: Daniel Golle <daniel@makrotopia.org>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 53 ++++++++++++++++-----
++ 1 file changed, 42 insertions(+), 11 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -5055,17 +5055,6 @@ static int mtk_add_mac(struct mtk_eth *e
++ 	mac->hw = eth;
++ 	mac->of_node = np;
++ 
++-	err = of_get_ethdev_address(mac->of_node, eth->netdev[id]);
++-	if (err == -EPROBE_DEFER)
++-		return err;
++-
++-	if (err) {
++-		/* If the mac address is invalid, use random mac address */
++-		eth_hw_addr_random(eth->netdev[id]);
++-		dev_err(eth->dev, "generated random MAC address %pM\n",
++-			eth->netdev[id]->dev_addr);
++-	}
++-
++ 	memset(mac->hwlro_ip, 0, sizeof(mac->hwlro_ip));
++ 	mac->hwlro_ip_cnt = 0;
++ 
++@@ -5221,6 +5210,26 @@ free_netdev:
++ 	return err;
++ }
++ 
+++static int mtk_mac_assign_address(struct mtk_eth *eth, int i, bool test_defer_only)
+++{
+++	int err = of_get_ethdev_address(eth->mac[i]->of_node, eth->netdev[i]);
+++
+++	if (err == -EPROBE_DEFER)
+++		return err;
+++
+++	if (test_defer_only)
+++		return 0;
+++
+++	if (err) {
+++		/* If the mac address is invalid, use random mac address */
+++		eth_hw_addr_random(eth->netdev[i]);
+++		dev_err(eth->dev, "generated random MAC address %pM\n",
+++			eth->netdev[i]);
+++	}
+++
+++	return 0;
+++}
+++
++ void mtk_eth_set_dma_device(struct mtk_eth *eth, struct device *dma_dev)
++ {
++ 	struct net_device *dev, *tmp;
++@@ -5484,6 +5493,28 @@ static int mtk_probe(struct platform_dev
++ 		}
++ 	}
++ 
+++	/* check if all MAC address providers are available and return
+++	 * -EPROBE_DEFER in case at least one of them is not ready
+++	 */
+++	for (i = 0; i < MTK_MAX_DEVS; i++) {
+++		if (!eth->netdev[i])
+++			continue;
+++
+++		err = mtk_mac_assign_address(eth, i, true);
+++		if (err)
+++			goto err_deinit_hw;
+++	}
+++
+++	/* now actually assign MAC addresses to netdevs */
+++	for (i = 0; i < MTK_MAX_DEVS; i++) {
+++		if (!eth->netdev[i])
+++			continue;
+++
+++		err = mtk_mac_assign_address(eth, i, false);
+++		if (err)
+++			goto err_deinit_hw;
+++	}
+++
++ 	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SHARED_INT)) {
++ 		err = devm_request_irq(eth->dev, eth->irq[MTK_FE_IRQ_SHARED],
++ 				       mtk_handle_irq, 0,
+diff --git a/target/linux/generic/pending-7.4/737-13-net-ethernet-mtk_eth_soc-add-paths-and-SerDes-modes-.patch b/target/linux/generic/pending-7.4/737-13-net-ethernet-mtk_eth_soc-add-paths-and-SerDes-modes-.patch
+new file mode 100644
+index 0000000000..efefaeded8
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/737-13-net-ethernet-mtk_eth_soc-add-paths-and-SerDes-modes-.patch
+@@ -0,0 +1,620 @@
++From 0be12d497dbe2ea783e805f0375869cb573cd52a Mon Sep 17 00:00:00 2001
++From: Daniel Golle <daniel@makrotopia.org>
++Date: Tue, 12 Dec 2023 03:51:14 +0000
++Subject: [PATCH 4/4] net: ethernet: mtk_eth_soc: add paths and SerDes modes
++ for MT7988
++
++MT7988 comes with two SerDes interfaces to connect external PHYs or
++transceivers in USXGMII, 10GBase-R, 5GBase-R, 2500Base-X, 1000Base-X and
++Cisco SGMII interface modes.
++
++Implement support for configuring for the new paths to SerDes interfaces.
++
++Signed-off-by: Daniel Golle <daniel@makrotopia.org>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_path.c |  81 ++++++++-
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c  | 165 +++++++++++++++----
++ drivers/net/ethernet/mediatek/mtk_eth_soc.h  |  49 +++++-
++ 3 files changed, 252 insertions(+), 43 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_path.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_path.c
++@@ -35,8 +35,16 @@ static const char *mtk_eth_path_name(u64
++ 		return "gmac2_2p5gphy";
++ 	case MTK_ETH_PATH_GMAC2_GEPHY:
++ 		return "gmac2_gephy";
+++	case MTK_ETH_PATH_GMAC3_SGMII:
+++		return "gmac3_sgmii";
++ 	case MTK_ETH_PATH_GDM1_ESW:
++ 		return "gdm1_esw";
+++	case MTK_ETH_PATH_GMAC1_USXGMII:
+++		return "gmac1_usxgmii";
+++	case MTK_ETH_PATH_GMAC2_USXGMII:
+++		return "gmac2_usxgmii";
+++	case MTK_ETH_PATH_GMAC3_USXGMII:
+++		return "gmac3_usxgmii";
++ 	default:
++ 		return "unknown path";
++ 	}
++@@ -190,7 +198,48 @@ static int set_mux_gmac1_gmac2_to_sgmii_
++ 	return 0;
++ }
++ 
++-static int set_mux_gmac12_to_gephy_sgmii(struct mtk_eth *eth, u64 path)
+++static int set_mux_gmac123_to_usxgmii(struct mtk_eth *eth, u64 path)
+++{
+++	unsigned int val = 0;
+++	bool updated = true;
+++	int mac_id = 0;
+++
+++	/* Disable SYSCFG1 SGMII */
+++	regmap_read(eth->ethsys, ETHSYS_SYSCFG0, &val);
+++
+++	switch (path) {
+++	case MTK_ETH_PATH_GMAC1_USXGMII:
+++		val &= ~(u32)SYSCFG0_SGMII_GMAC1_V2;
+++		mac_id = MTK_GMAC1_ID;
+++		break;
+++	case MTK_ETH_PATH_GMAC2_USXGMII:
+++		val &= ~(u32)SYSCFG0_SGMII_GMAC2_V2;
+++		mac_id = MTK_GMAC2_ID;
+++		break;
+++	case MTK_ETH_PATH_GMAC3_USXGMII:
+++		val &= ~(u32)SYSCFG0_SGMII_GMAC3_V2;
+++		mac_id = MTK_GMAC3_ID;
+++		break;
+++	default:
+++		updated = false;
+++	};
+++
+++	if (updated) {
+++		regmap_update_bits(eth->ethsys, ETHSYS_SYSCFG0,
+++				   SYSCFG0_SGMII_MASK, val);
+++
+++		if (mac_id == MTK_GMAC2_ID)
+++			regmap_set_bits(eth->infra, TOP_MISC_NETSYS_PCS_MUX,
+++					MUX_G2_USXGMII_SEL);
+++	}
+++
+++	dev_dbg(eth->dev, "path %s in %s updated = %d\n",
+++		mtk_eth_path_name(path), __func__, updated);
+++
+++	return 0;
+++}
+++
+++static int set_mux_gmac123_to_gephy_sgmii(struct mtk_eth *eth, u64 path)
++ {
++ 	unsigned int val = 0;
++ 	bool updated = true;
++@@ -207,6 +256,9 @@ static int set_mux_gmac12_to_gephy_sgmii
++ 	case MTK_ETH_PATH_GMAC2_SGMII:
++ 		val |= SYSCFG0_SGMII_GMAC2_V2;
++ 		break;
+++	case MTK_ETH_PATH_GMAC3_SGMII:
+++		val |= SYSCFG0_SGMII_GMAC3_V2;
+++		break;
++ 	default:
++ 		updated = false;
++ 	}
++@@ -245,7 +297,15 @@ static const struct mtk_eth_muxc mtk_eth
++ 	}, {
++ 		.name = "mux_gmac12_to_gephy_sgmii",
++ 		.cap_bit = MTK_ETH_MUX_GMAC12_TO_GEPHY_SGMII,
++-		.set_path = set_mux_gmac12_to_gephy_sgmii,
+++		.set_path = set_mux_gmac123_to_gephy_sgmii,
+++	}, {
+++		.name = "mux_gmac123_to_gephy_sgmii",
+++		.cap_bit = MTK_ETH_MUX_GMAC123_TO_GEPHY_SGMII,
+++		.set_path = set_mux_gmac123_to_gephy_sgmii,
+++	}, {
+++		.name = "mux_gmac123_to_usxgmii",
+++		.cap_bit = MTK_ETH_MUX_GMAC123_TO_USXGMII,
+++		.set_path = set_mux_gmac123_to_usxgmii,
++ 	},
++ };
++ 
++@@ -278,12 +338,25 @@ out:
++ 	return err;
++ }
++ 
+++int mtk_gmac_usxgmii_path_setup(struct mtk_eth *eth, int mac_id)
+++{
+++	u64 path;
+++
+++	path = (mac_id == MTK_GMAC1_ID) ?  MTK_ETH_PATH_GMAC1_USXGMII :
+++	       (mac_id == MTK_GMAC2_ID) ?  MTK_ETH_PATH_GMAC2_USXGMII :
+++					   MTK_ETH_PATH_GMAC3_USXGMII;
+++
+++	/* Setup proper MUXes along the path */
+++	return mtk_eth_mux_setup(eth, path);
+++}
+++
++ int mtk_gmac_sgmii_path_setup(struct mtk_eth *eth, int mac_id)
++ {
++ 	u64 path;
++ 
++-	path = (mac_id == 0) ?  MTK_ETH_PATH_GMAC1_SGMII :
++-				MTK_ETH_PATH_GMAC2_SGMII;
+++	path = (mac_id == MTK_GMAC1_ID) ? MTK_ETH_PATH_GMAC1_SGMII :
+++	       (mac_id == MTK_GMAC2_ID) ? MTK_ETH_PATH_GMAC2_SGMII :
+++					  MTK_ETH_PATH_GMAC3_SGMII;
++ 
++ 	/* Setup proper MUXes along the path */
++ 	return mtk_eth_mux_setup(eth, path);
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -24,6 +24,8 @@
++ #include <linux/pinctrl/devinfo.h>
++ #include <linux/phylink.h>
++ #include <linux/pcs/pcs-mtk-lynxi.h>
+++#include <linux/pcs/pcs.h>
+++#include <linux/phy/phy.h>
++ #include <linux/jhash.h>
++ #include <linux/bitfield.h>
++ #include <net/dsa.h>
++@@ -524,23 +526,28 @@ static void mtk_setup_bridge_switch(stru
++ 		MTK_GSW_CFG);
++ }
++ 
++-static struct phylink_pcs *mtk_mac_select_pcs(struct phylink_config *config,
++-					      phy_interface_t interface)
+++static bool mtk_check_gmac23_idle(struct mtk_mac *mac)
++ {
++-	struct mtk_mac *mac = container_of(config, struct mtk_mac,
++-					   phylink_config);
++-	struct mtk_eth *eth = mac->hw;
++-	unsigned int sid;
+++	u32 mac_fsm, gdm_fsm;
++ 
++-	if (interface == PHY_INTERFACE_MODE_SGMII ||
++-	    phy_interface_mode_is_8023z(interface)) {
++-		sid = (MTK_HAS_CAPS(eth->soc->caps, MTK_SHARED_SGMII)) ?
++-		       0 : mac->id;
+++	mac_fsm = mtk_r32(mac->hw, MTK_MAC_FSM(mac->id));
++ 
++-		return eth->sgmii_pcs[sid];
++-	}
+++	switch (mac->id) {
+++	case MTK_GMAC2_ID:
+++		gdm_fsm = mtk_r32(mac->hw, MTK_FE_GDM2_FSM);
+++		break;
+++	case MTK_GMAC3_ID:
+++		gdm_fsm = mtk_r32(mac->hw, MTK_FE_GDM3_FSM);
+++		break;
+++	default:
+++		return true;
+++	};
++ 
++-	return NULL;
+++	if ((mac_fsm & 0xFFFF0000) == 0x01010000 &&
+++	    (gdm_fsm & 0xFFFF0000) == 0x00000000)
+++		return true;
+++
+++	return false;
++ }
++ 
++ static int mtk_mac_prepare(struct phylink_config *config, unsigned int mode,
++@@ -601,6 +608,15 @@ static void mtk_mac_config(struct phylin
++ 					goto init_err;
++ 			}
++ 			break;
+++		case PHY_INTERFACE_MODE_USXGMII:
+++		case PHY_INTERFACE_MODE_10GBASER:
+++		case PHY_INTERFACE_MODE_5GBASER:
+++			if (MTK_HAS_CAPS(eth->soc->caps, MTK_USXGMII)) {
+++				err = mtk_gmac_usxgmii_path_setup(eth, mac->id);
+++				if (err)
+++					goto init_err;
+++			}
+++			break;
++ 		case PHY_INTERFACE_MODE_INTERNAL:
++ 			if (mac->id == MTK_GMAC2_ID &&
++ 			    MTK_HAS_CAPS(eth->soc->caps, MTK_2P5GPHY)) {
++@@ -654,8 +670,6 @@ static void mtk_mac_config(struct phylin
++ 		val &= ~SYSCFG0_GE_MODE(SYSCFG0_GE_MASK, mac->id);
++ 		val |= SYSCFG0_GE_MODE(ge_mode, mac->id);
++ 		regmap_write(eth->ethsys, ETHSYS_SYSCFG0, val);
++-
++-		mac->interface = state->interface;
++ 	}
++ 
++ 	/* SGMII */
++@@ -672,9 +686,12 @@ static void mtk_mac_config(struct phylin
++ 
++ 		/* Save the syscfg0 value for mac_finish */
++ 		mac->syscfg0 = val;
++-	} else if (phylink_autoneg_inband(mode)) {
+++	} else if (state->interface != PHY_INTERFACE_MODE_USXGMII &&
+++		   state->interface != PHY_INTERFACE_MODE_10GBASER &&
+++		   state->interface != PHY_INTERFACE_MODE_5GBASER &&
+++		   phylink_autoneg_inband(mode)) {
++ 		dev_err(eth->dev,
++-			"In-band mode not supported in non SGMII mode!\n");
+++			"In-band mode not supported in non-SerDes modes!\n");
++ 		return;
++ 	}
++ 
++@@ -685,8 +702,22 @@ static void mtk_mac_config(struct phylin
++ 
++ 		if (mac->id == MTK_GMAC1_ID)
++ 			mtk_setup_bridge_switch(eth);
+++	} else if (mtk_is_netsys_v3_or_greater(eth)) {
+++		mtk_w32(eth, 0, MTK_GDMA_EG_CTRL(mac->id));
+++
+++		/* FIXME: In current hardware design, we have to reset FE
+++		 * when swtiching XGDM to GDM. Therefore, here trigger an SER
+++		 * to let GDM go back to the initial state.
+++		 */
+++		if ((mtk_interface_mode_is_xgmii(eth, mac->interface) ||
+++		     mac->interface == PHY_INTERFACE_MODE_NA) &&
+++		    !mtk_check_gmac23_idle(mac) &&
+++		    !test_bit(MTK_RESETTING, &eth->state))
+++			schedule_work(&eth->pending_work);
++ 	}
++ 
+++	mac->interface = state->interface;
+++
++ 	return;
++ 
++ err_phy:
++@@ -737,6 +768,9 @@ static void mtk_mac_link_down(struct phy
++ 		mtk_m32(mac->hw,
++ 			MAC_MCR_TX_EN | MAC_MCR_RX_EN | MAC_MCR_FORCE_LINK, 0,
++ 			MTK_MAC_MCR(mac->id));
+++		if (mtk_is_netsys_v3_or_greater(mac->hw))
+++			mtk_m32(mac->hw, MTK_XGMAC_FORCE_LINK(mac->id), 0,
+++				MTK_XGMAC_STS(mac->id));
++ 	} else if (mac->id != MTK_GMAC1_ID) {
++ 		/* XGMAC except for built-in switch */
++ 		mtk_m32(mac->hw, XMAC_MCR_TRX_DISABLE, XMAC_MCR_TRX_DISABLE,
++@@ -955,7 +989,6 @@ static int mtk_mac_enable_tx_lpi(struct
++ 
++ static const struct phylink_mac_ops mtk_phylink_ops = {
++ 	.mac_prepare = mtk_mac_prepare,
++-	.mac_select_pcs = mtk_mac_select_pcs,
++ 	.mac_config = mtk_mac_config,
++ 	.mac_finish = mtk_mac_finish,
++ 	.mac_link_down = mtk_mac_link_down,
++@@ -5014,6 +5047,31 @@ static const struct net_device_ops mtk_n
++ 	.ndo_select_queue	= mtk_select_queue,
++ };
++ 
+++static int mtk_fill_available_pcs(struct phylink_config *config,
+++				  struct phylink_pcs **available_pcs,
+++				  unsigned int num_possible_pcs)
+++{
+++	struct mtk_mac *mac = container_of(config, struct mtk_mac,
+++					   phylink_config);
+++	struct mtk_eth *eth = mac->hw;
+++	unsigned int sid;
+++
+++	if (mtk_is_netsys_v3_or_greater(eth)) {
+++		return fwnode_phylink_pcs_parse(of_fwnode_handle(mac->of_node),
+++						available_pcs,
+++						num_possible_pcs);
+++	} else {
+++		if (MTK_HAS_CAPS(eth->soc->caps, MTK_SHARED_SGMII))
+++			sid = 0;
+++		else
+++			sid = mac->id;
+++
+++		available_pcs[0] = eth->sgmii_pcs[sid];
+++	}
+++
+++	return 0;
+++}
+++
++ static int mtk_add_mac(struct mtk_eth *eth, struct device_node *np)
++ {
++ 	const struct phylink_mac_ops *mac_ops = &mtk_phylink_ops;
++@@ -5021,7 +5079,7 @@ static int mtk_add_mac(struct mtk_eth *e
++ 	phy_interface_t phy_mode;
++ 	struct phylink *phylink;
++ 	struct mtk_mac *mac;
++-	int id, err, i;
+++	int id, err, count, i;
++ 	int txqs = 1;
++ 	u32 val;
++ 
++@@ -5092,6 +5150,8 @@ static int mtk_add_mac(struct mtk_eth *e
++ 	/* LPI above 1 Gbps is not supported */
++ 	mac->phylink_config.lpi_capabilities = MAC_100FD | MAC_1000FD;
++ 	mac->phylink_config.lpi_timer_default = 1000;
+++	mac->phylink_config.num_possible_pcs = 0;
+++	mac->phylink_config.fill_available_pcs = mtk_fill_available_pcs;
++ 
++ 	/* MT7623 gmac0 is now missing its speed-specific PLL configuration
++ 	 * in its .mac_config method (since state->speed is not valid there.
++@@ -5122,13 +5182,52 @@ static int mtk_add_mac(struct mtk_eth *e
++ 
++ 	if (MTK_HAS_CAPS(mac->hw->soc->caps, MTK_SGMII)) {
++ 		__set_bit(PHY_INTERFACE_MODE_SGMII,
++-			  mac->phylink_config.supported_interfaces);
+++			  mac->phylink_config.pcs_interfaces);
++ 		__set_bit(PHY_INTERFACE_MODE_1000BASEX,
++-			  mac->phylink_config.supported_interfaces);
+++			  mac->phylink_config.pcs_interfaces);
++ 		__set_bit(PHY_INTERFACE_MODE_2500BASEX,
++-			  mac->phylink_config.supported_interfaces);
+++			  mac->phylink_config.pcs_interfaces);
+++
+++		if (mtk_is_netsys_v3_or_greater(mac->hw)) {
+++			__set_bit(PHY_INTERFACE_MODE_5GBASER,
+++				mac->phylink_config.pcs_interfaces);
+++			__set_bit(PHY_INTERFACE_MODE_10GBASER,
+++				mac->phylink_config.pcs_interfaces);
+++			__set_bit(PHY_INTERFACE_MODE_USXGMII,
+++				mac->phylink_config.pcs_interfaces);
+++
+++			count = fwnode_phylink_pcs_count(of_fwnode_handle(np));
+++			if (!count) {
+++				err = 0;
+++				goto no_pcs;
+++			}
+++
+++			if (count > 2) {
+++				err = -ENOMEM;
+++				goto free_netdev;
+++			}
+++
+++			mac->phylink_config.num_possible_pcs = count;
+++		} else {
+++			if (MTK_HAS_CAPS(eth->soc->caps, MTK_SHARED_SGMII)) {
+++				/* single LynxI PCS used by either GMAC */
+++				if (!test_bit(phy_mode, eth->sgmii_pcs[0]->supported_interfaces))
+++					goto no_pcs;
+++				if (eth->shared_sgmii_used) {
+++					err = -EBUSY;
+++					goto free_netdev;
+++				}
+++				eth->shared_sgmii_used = true;
+++			}
+++			mac->phylink_config.num_possible_pcs = 1;
+++		}
+++
+++		phy_interface_or(mac->phylink_config.supported_interfaces,
+++				 mac->phylink_config.supported_interfaces,
+++				 mac->phylink_config.pcs_interfaces);
++ 	}
++ 
+++no_pcs:
++ 	if (mtk_is_netsys_v3_or_greater(mac->hw) &&
++ 	    MTK_HAS_CAPS(mac->hw->soc->caps, MTK_ESW) &&
++ 	    id == MTK_GMAC1_ID) {
++@@ -5138,6 +5237,14 @@ static int mtk_add_mac(struct mtk_eth *e
++ 		phy_interface_zero(mac->phylink_config.supported_interfaces);
++ 		__set_bit(PHY_INTERFACE_MODE_INTERNAL,
++ 			  mac->phylink_config.supported_interfaces);
+++	} else if (MTK_HAS_CAPS(mac->hw->soc->caps, MTK_USXGMII)) {
+++		mac->phylink_config.mac_capabilities |= MAC_5000FD | MAC_10000FD;
+++		__set_bit(PHY_INTERFACE_MODE_5GBASER,
+++			  mac->phylink_config.supported_interfaces);
+++		__set_bit(PHY_INTERFACE_MODE_10GBASER,
+++			  mac->phylink_config.supported_interfaces);
+++		__set_bit(PHY_INTERFACE_MODE_USXGMII,
+++			  mac->phylink_config.supported_interfaces);
++ 	}
++ 
++ 	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SOC_MT7628))
++@@ -5148,6 +5255,23 @@ static int mtk_add_mac(struct mtk_eth *e
++ 		__set_bit(PHY_INTERFACE_MODE_INTERNAL,
++ 			  mac->phylink_config.supported_interfaces);
++ 
+++	SET_NETDEV_DEV(eth->netdev[id], eth->dev);
+++	eth->netdev[id]->watchdog_timeo = 5 * HZ;
+++	eth->netdev[id]->netdev_ops = &mtk_netdev_ops;
+++	eth->netdev[id]->base_addr = (unsigned long)eth->base;
+++
+++	eth->netdev[id]->hw_features = eth->soc->hw_features;
+++	if (eth->hwlro)
+++		eth->netdev[id]->hw_features |= NETIF_F_LRO;
+++
+++	eth->netdev[id]->vlan_features = eth->soc->hw_features &
+++		~NETIF_F_HW_VLAN_CTAG_TX;
+++	eth->netdev[id]->features |= eth->soc->hw_features;
+++	eth->netdev[id]->ethtool_ops = &mtk_ethtool_ops;
+++
+++	eth->netdev[id]->irq = eth->irq[MTK_FE_IRQ_SHARED];
+++	eth->netdev[id]->dev.of_node = np;
+++
++ 	/* LPI wake-up timing is only verified on MTK_GMAC_EEE SoCs */
++ 	if (MTK_HAS_CAPS(eth->soc->caps, MTK_GMAC_EEE)) {
++ 		phy_interface_copy(mac->phylink_config.lpi_interfaces,
++@@ -5170,23 +5294,6 @@ static int mtk_add_mac(struct mtk_eth *e
++ 
++ 	mac->phylink = phylink;
++ 
++-	SET_NETDEV_DEV(eth->netdev[id], eth->dev);
++-	eth->netdev[id]->watchdog_timeo = 5 * HZ;
++-	eth->netdev[id]->netdev_ops = &mtk_netdev_ops;
++-	eth->netdev[id]->base_addr = (unsigned long)eth->base;
++-
++-	eth->netdev[id]->hw_features = eth->soc->hw_features;
++-	if (eth->hwlro)
++-		eth->netdev[id]->hw_features |= NETIF_F_LRO;
++-
++-	eth->netdev[id]->vlan_features = eth->soc->hw_features &
++-		~NETIF_F_HW_VLAN_CTAG_TX;
++-	eth->netdev[id]->features |= eth->soc->hw_features;
++-	eth->netdev[id]->ethtool_ops = &mtk_ethtool_ops;
++-
++-	eth->netdev[id]->irq = eth->irq[MTK_FE_IRQ_SHARED];
++-	eth->netdev[id]->dev.of_node = np;
++-
++ 	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SOC_MT7628))
++ 		eth->netdev[id]->max_mtu = MTK_MAX_RX_LENGTH - MTK_RX_ETH_HLEN;
++ 	else
++@@ -5384,7 +5491,8 @@ static int mtk_probe(struct platform_dev
++ 			regmap_write(cci, 0, 3);
++ 	}
++ 
++-	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SGMII)) {
+++	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SGMII) &&
+++	    !mtk_is_netsys_v3_or_greater(eth)) {
++ 		err = mtk_sgmii_init(eth);
++ 
++ 		if (err)
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++@@ -570,6 +570,7 @@
++ #define SYSCFG0_SGMII_GMAC2    ((3 << 8) & SYSCFG0_SGMII_MASK)
++ #define SYSCFG0_SGMII_GMAC1_V2 BIT(9)
++ #define SYSCFG0_SGMII_GMAC2_V2 BIT(8)
+++#define SYSCFG0_SGMII_GMAC3_V2 BIT(7)
++ 
++ 
++ /* ethernet subsystem clock register */
++@@ -611,6 +612,7 @@
++ #define TOP_MISC_NETSYS_PCS_MUX	0x0
++ #define NETSYS_PCS_MUX_MASK	GENMASK(1, 0)
++ #define MUX_G2_USXGMII_SEL	BIT(1)
+++#define MUX_HSGMII1_G1_SEL	BIT(0)
++ 
++ #define USB_PHY_SWITCH_REG	0x218
++ #define QPHY_SEL_MASK		GENMASK(1, 0)
++@@ -636,6 +638,8 @@
++ #define MT7628_SDM_RBCNT	(MT7628_SDM_OFFSET + 0x10c)
++ #define MT7628_SDM_CS_ERR	(MT7628_SDM_OFFSET + 0x110)
++ 
+++/* Debug Purpose Register */
+++#define MTK_PSE_FQFC_CFG	0x100
++ #define MTK_FE_CDM1_FSM		0x220
++ #define MTK_FE_CDM2_FSM		0x224
++ #define MTK_FE_CDM3_FSM		0x238
++@@ -644,6 +648,11 @@
++ #define MTK_FE_CDM6_FSM		0x328
++ #define MTK_FE_GDM1_FSM		0x228
++ #define MTK_FE_GDM2_FSM		0x22C
+++#define MTK_FE_GDM3_FSM		0x23C
+++#define MTK_FE_PSE_FREE		0x240
+++#define MTK_FE_DROP_FQ		0x244
+++#define MTK_FE_DROP_FC		0x248
+++#define MTK_FE_DROP_PPE		0x24C
++ 
++ #define MTK_MAC_FSM(x)		(0x1010C + ((x) * 0x100))
++ 
++@@ -972,6 +981,7 @@ enum mkt_eth_capabilities {
++ 	MTK_RGMII_BIT = 0,
++ 	MTK_TRGMII_BIT,
++ 	MTK_SGMII_BIT,
+++	MTK_USXGMII_BIT,
++ 	MTK_2P5GPHY_BIT,
++ 	MTK_ESW_BIT,
++ 	MTK_GEPHY_BIT,
++@@ -997,6 +1007,8 @@ enum mkt_eth_capabilities {
++ 	MTK_ETH_MUX_GMAC2_TO_2P5GPHY_BIT,
++ 	MTK_ETH_MUX_GMAC1_GMAC2_TO_SGMII_RGMII_BIT,
++ 	MTK_ETH_MUX_GMAC12_TO_GEPHY_SGMII_BIT,
+++	MTK_ETH_MUX_GMAC123_TO_GEPHY_SGMII_BIT,
+++	MTK_ETH_MUX_GMAC123_TO_USXGMII_BIT,
++ 
++ 	/* PATH BITS */
++ 	MTK_ETH_PATH_GMAC1_RGMII_BIT,
++@@ -1006,13 +1018,18 @@ enum mkt_eth_capabilities {
++ 	MTK_ETH_PATH_GMAC2_SGMII_BIT,
++ 	MTK_ETH_PATH_GMAC2_2P5GPHY_BIT,
++ 	MTK_ETH_PATH_GMAC2_GEPHY_BIT,
+++	MTK_ETH_PATH_GMAC3_SGMII_BIT,
++ 	MTK_ETH_PATH_GDM1_ESW_BIT,
+++	MTK_ETH_PATH_GMAC1_USXGMII_BIT,
+++	MTK_ETH_PATH_GMAC2_USXGMII_BIT,
+++	MTK_ETH_PATH_GMAC3_USXGMII_BIT,
++ };
++ 
++ /* Supported hardware group on SoCs */
++ #define MTK_RGMII		BIT_ULL(MTK_RGMII_BIT)
++ #define MTK_TRGMII		BIT_ULL(MTK_TRGMII_BIT)
++ #define MTK_SGMII		BIT_ULL(MTK_SGMII_BIT)
+++#define MTK_USXGMII		BIT_ULL(MTK_USXGMII_BIT)
++ #define MTK_2P5GPHY		BIT_ULL(MTK_2P5GPHY_BIT)
++ #define MTK_ESW			BIT_ULL(MTK_ESW_BIT)
++ #define MTK_GEPHY		BIT_ULL(MTK_GEPHY_BIT)
++@@ -1043,6 +1060,10 @@ enum mkt_eth_capabilities {
++ 	BIT_ULL(MTK_ETH_MUX_GMAC1_GMAC2_TO_SGMII_RGMII_BIT)
++ #define MTK_ETH_MUX_GMAC12_TO_GEPHY_SGMII	\
++ 	BIT_ULL(MTK_ETH_MUX_GMAC12_TO_GEPHY_SGMII_BIT)
+++#define MTK_ETH_MUX_GMAC123_TO_GEPHY_SGMII	\
+++	BIT_ULL(MTK_ETH_MUX_GMAC123_TO_GEPHY_SGMII_BIT)
+++#define MTK_ETH_MUX_GMAC123_TO_USXGMII	\
+++	BIT_ULL(MTK_ETH_MUX_GMAC123_TO_USXGMII_BIT)
++ 
++ /* Supported path present on SoCs */
++ #define MTK_ETH_PATH_GMAC1_RGMII	BIT_ULL(MTK_ETH_PATH_GMAC1_RGMII_BIT)
++@@ -1052,7 +1073,11 @@ enum mkt_eth_capabilities {
++ #define MTK_ETH_PATH_GMAC2_SGMII	BIT_ULL(MTK_ETH_PATH_GMAC2_SGMII_BIT)
++ #define MTK_ETH_PATH_GMAC2_2P5GPHY	BIT_ULL(MTK_ETH_PATH_GMAC2_2P5GPHY_BIT)
++ #define MTK_ETH_PATH_GMAC2_GEPHY	BIT_ULL(MTK_ETH_PATH_GMAC2_GEPHY_BIT)
+++#define MTK_ETH_PATH_GMAC3_SGMII	BIT_ULL(MTK_ETH_PATH_GMAC3_SGMII_BIT)
++ #define MTK_ETH_PATH_GDM1_ESW		BIT_ULL(MTK_ETH_PATH_GDM1_ESW_BIT)
+++#define MTK_ETH_PATH_GMAC1_USXGMII	BIT_ULL(MTK_ETH_PATH_GMAC1_USXGMII_BIT)
+++#define MTK_ETH_PATH_GMAC2_USXGMII	BIT_ULL(MTK_ETH_PATH_GMAC2_USXGMII_BIT)
+++#define MTK_ETH_PATH_GMAC3_USXGMII	BIT_ULL(MTK_ETH_PATH_GMAC3_USXGMII_BIT)
++ 
++ #define MTK_GMAC1_RGMII		(MTK_ETH_PATH_GMAC1_RGMII | MTK_RGMII)
++ #define MTK_GMAC1_TRGMII	(MTK_ETH_PATH_GMAC1_TRGMII | MTK_TRGMII)
++@@ -1061,7 +1086,11 @@ enum mkt_eth_capabilities {
++ #define MTK_GMAC2_SGMII		(MTK_ETH_PATH_GMAC2_SGMII | MTK_SGMII)
++ #define MTK_GMAC2_GEPHY		(MTK_ETH_PATH_GMAC2_GEPHY | MTK_GEPHY)
++ #define MTK_GMAC2_2P5GPHY	(MTK_ETH_PATH_GMAC2_2P5GPHY | MTK_2P5GPHY)
+++#define MTK_GMAC3_SGMII		(MTK_ETH_PATH_GMAC3_SGMII | MTK_SGMII)
++ #define MTK_GDM1_ESW		(MTK_ETH_PATH_GDM1_ESW | MTK_ESW)
+++#define MTK_GMAC1_USXGMII	(MTK_ETH_PATH_GMAC1_USXGMII | MTK_USXGMII)
+++#define MTK_GMAC2_USXGMII	(MTK_ETH_PATH_GMAC2_USXGMII | MTK_USXGMII)
+++#define MTK_GMAC3_USXGMII	(MTK_ETH_PATH_GMAC3_USXGMII | MTK_USXGMII)
++ 
++ /* MUXes present on SoCs */
++ /* 0: GDM1 -> GMAC1, 1: GDM1 -> ESW */
++@@ -1088,6 +1117,12 @@ enum mkt_eth_capabilities {
++ #define MTK_MUX_GMAC12_TO_GEPHY_SGMII   \
++ 	(MTK_ETH_MUX_GMAC12_TO_GEPHY_SGMII | MTK_MUX)
++ 
+++#define MTK_MUX_GMAC123_TO_GEPHY_SGMII   \
+++	(MTK_ETH_MUX_GMAC123_TO_GEPHY_SGMII | MTK_MUX)
+++
+++#define MTK_MUX_GMAC123_TO_USXGMII   \
+++	(MTK_ETH_MUX_GMAC123_TO_USXGMII | MTK_MUX | MTK_INFRA)
+++
++ #define MTK_HAS_CAPS(caps, _x)		(((caps) & (_x)) == (_x))
++ 
++ #define MT7621_CAPS  (MTK_GMAC1_RGMII | MTK_GMAC1_TRGMII | \
++@@ -1119,9 +1154,12 @@ enum mkt_eth_capabilities {
++ 		      MTK_MUX_GMAC12_TO_GEPHY_SGMII | MTK_QDMA | \
++ 		      MTK_RSTCTRL_PPE1 | MTK_SRAM)
++ 
++-#define MT7988_CAPS  (MTK_36BIT_DMA | MTK_GDM1_ESW | MTK_GMAC2_2P5GPHY | \
++-		      MTK_MUX_GMAC2_TO_2P5GPHY | MTK_QDMA | MTK_RSTCTRL_PPE1 | \
++-		      MTK_RSTCTRL_PPE2 | MTK_SRAM)
+++#define MT7988_CAPS  (MTK_36BIT_DMA | MTK_GDM1_ESW | MTK_GMAC1_SGMII | \
+++		      MTK_GMAC2_2P5GPHY | MTK_GMAC2_SGMII | MTK_GMAC2_USXGMII | \
+++		      MTK_GMAC3_SGMII | MTK_GMAC3_USXGMII | \
+++		      MTK_MUX_GMAC123_TO_GEPHY_SGMII | \
+++		      MTK_MUX_GMAC123_TO_USXGMII | MTK_MUX_GMAC2_TO_2P5GPHY | \
+++		      MTK_QDMA | MTK_RSTCTRL_PPE1 | MTK_RSTCTRL_PPE2 | MTK_SRAM)
++ 
++ struct mtk_tx_dma_desc_info {
++ 	dma_addr_t	addr;
++@@ -1302,6 +1340,7 @@ struct mtk_eth {
++ 	struct regmap			*ethsys;
++ 	struct regmap			*infra;
++ 	struct phylink_pcs		*sgmii_pcs[MTK_MAX_DEVS];
+++	bool				shared_sgmii_used;
++ 	struct regmap			*pctl;
++ 	bool				hwlro;
++ 	refcount_t			dma_refcnt;
++@@ -1368,6 +1407,8 @@ struct mtk_mac {
++ 	struct device_node		*of_node;
++ 	struct phylink			*phylink;
++ 	struct phylink_config		phylink_config;
+++	struct phylink_pcs		*current_pcs;
+++	struct phylink_pcs		*available_pcs[2];
++ 	struct mtk_eth			*hw;
++ 	struct mtk_hw_stats		*hw_stats;
++ 	__be32				hwlro_ip[MTK_MAX_LRO_IP_CNT];
++@@ -1519,6 +1560,7 @@ int mtk_gmac_sgmii_path_setup(struct mtk
++ int mtk_gmac_2p5gphy_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_gephy_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_rgmii_path_setup(struct mtk_eth *eth, int mac_id);
+++int mtk_gmac_usxgmii_path_setup(struct mtk_eth *eth, int mac_id);
++ 
++ int mtk_eth_offload_init(struct mtk_eth *eth, u8 id);
++ int mtk_eth_setup_tc(struct net_device *dev, enum tc_setup_type type,
+diff --git a/target/linux/generic/pending-7.4/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch b/target/linux/generic/pending-7.4/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+new file mode 100644
+index 0000000000..e621cd66c7
+--- /dev/null
++++ b/target/linux/generic/pending-7.4/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -0,0 +1,104 @@
++From: Felix Fietkau <nbd@nbd.name>
++Subject: [PATCH net-next 3/4] net: ethernet: mtk_eth_soc: reduce rx ring size for older chipsets
++Date: Tue, 15 Oct 2024 13:09:37 +0200
++
++Commit c57e55819443 ("net: ethernet: mtk_eth_soc: handle dma buffer
++size soc specific") resolved some tx timeout issues by bumping FQ and
++tx ring sizes from 512 to 2048 entries (the value used in the MediaTek
++SDK), however it also changed the rx ring size for all chipsets in the
++same way.
++
++Based on a few tests, it seems that a symmetric rx/tx ring size of 2048
++really only makes sense on MT7988, which is capable of 10G ethernet links.
++
++Older chipsets are typically deployed in systems that are more memory
++constrained and don't actually need the larger rings to handle received
++packets.
++
++In order to reduce wasted memory set the ring size based on the SoC to
++the following values:
++- 2048 on MT7988
++- 1024 on MT7986
++- 512 (previous value) on everything else, except:
++- 256 on RT5350 (the oldest supported chipset)
++
++Fixes: c57e55819443 ("net: ethernet: mtk_eth_soc: handle dma buffer size soc specific")
++Signed-off-by: Felix Fietkau <nbd@nbd.name>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 16 ++++++++--------
++ 1 file changed, 8 insertions(+), 8 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -5780,7 +5780,7 @@ static const struct mtk_soc_data mt2701_
++ 		DESC_SIZE(struct mtk_rx_dma),
++ 		.irq_done_mask = MTK_RX_DONE_INT,
++ 		.dma_l4_valid = RX_DMA_L4_VALID,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++ 	},
++@@ -5808,7 +5808,7 @@ static const struct mtk_soc_data mt7621_
++ 		DESC_SIZE(struct mtk_rx_dma),
++ 		.irq_done_mask = MTK_RX_DONE_INT,
++ 		.dma_l4_valid = RX_DMA_L4_VALID,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++ 	},
++@@ -5838,7 +5838,7 @@ static const struct mtk_soc_data mt7622_
++ 		DESC_SIZE(struct mtk_rx_dma),
++ 		.irq_done_mask = MTK_RX_DONE_INT,
++ 		.dma_l4_valid = RX_DMA_L4_VALID,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++ 	},
++@@ -5867,7 +5867,7 @@ static const struct mtk_soc_data mt7623_
++ 		DESC_SIZE(struct mtk_rx_dma),
++ 		.irq_done_mask = MTK_RX_DONE_INT,
++ 		.dma_l4_valid = RX_DMA_L4_VALID,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++ 	},
++@@ -5893,7 +5893,7 @@ static const struct mtk_soc_data mt7629_
++ 		DESC_SIZE(struct mtk_rx_dma),
++ 		.irq_done_mask = MTK_RX_DONE_INT,
++ 		.dma_l4_valid = RX_DMA_L4_VALID,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++ 	},
++@@ -5925,7 +5925,7 @@ static const struct mtk_soc_data mt7981_
++ 		.dma_l4_valid = RX_DMA_L4_VALID_V2,
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(512),
++ 	},
++ };
++ 
++@@ -5955,7 +5955,7 @@ static const struct mtk_soc_data mt7986_
++ 		.dma_l4_valid = RX_DMA_L4_VALID_V2,
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(1K),
++ 	},
++ };
++ 
++@@ -6008,7 +6008,7 @@ static const struct mtk_soc_data rt5350_
++ 		.dma_l4_valid = RX_DMA_L4_VALID_PDMA,
++ 		.dma_max_len = MTK_TX_DMA_BUF_LEN,
++ 		.dma_len_offset = 16,
++-		.dma_size = MTK_DMA_SIZE(2K),
+++		.dma_size = MTK_DMA_SIZE(256),
++ 	},
++ };
++ 
+diff --git a/target/linux/generic/pending-7.4/794-net-ethernet-mtk_wed-bypass-the-RROQM-when-hw_rro-is.patch b/target/linux/generic/pending-7.4/794-net-ethernet-mtk_wed-bypass-the-RROQM-when-hw_rro-is.patch
+index d845f8431f..813c17f6ad 100644
+--- a/target/linux/generic/pending-7.4/794-net-ethernet-mtk_wed-bypass-the-RROQM-when-hw_rro-is.patch
++++ b/target/linux/generic/pending-7.4/794-net-ethernet-mtk_wed-bypass-the-RROQM-when-hw_rro-is.patch
+@@ -18,7 +18,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ ---
+ --- a/drivers/net/ethernet/mediatek/mtk_wed.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
+-@@ -1406,6 +1406,8 @@ mtk_wed_rro_hw_init(struct mtk_wed_devic
++@@ -1409,6 +1409,8 @@ mtk_wed_rro_hw_init(struct mtk_wed_devic
+  
+  	wed_w32(dev, MTK_WED_RROQM_RST_IDX, 0);
+  	wed_w32(dev, MTK_WED_RROQM_MIOD_CTRL2, MTK_WED_MIOD_CNT - 1);
+@@ -27,7 +27,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	wed_set(dev, MTK_WED_CTRL, MTK_WED_CTRL_RX_RRO_QM_EN);
+  }
+  
+-@@ -1433,6 +1435,10 @@ mtk_wed_route_qm_hw_init(struct mtk_wed_
++@@ -1436,6 +1438,10 @@ mtk_wed_route_qm_hw_init(struct mtk_wed_
+  			FIELD_PREP(MTK_WED_RTQM_ENQ_CFG_TXDMAD_FPORT,
+  				   0x3 + dev->hw->index));
+  	}
+diff --git a/target/linux/generic/pending-7.4/797-00-wifi-cfg80211-add-the-flow-key-and-flow-description-.patch b/target/linux/generic/pending-7.4/797-00-wifi-cfg80211-add-the-flow-key-and-flow-description-.patch
+index 981c7def40..e5e8dd4140 100644
+--- a/target/linux/generic/pending-7.4/797-00-wifi-cfg80211-add-the-flow-key-and-flow-description-.patch
++++ b/target/linux/generic/pending-7.4/797-00-wifi-cfg80211-add-the-flow-key-and-flow-description-.patch
+@@ -19,7 +19,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ 
+ --- a/include/net/cfg80211.h
+ +++ b/include/net/cfg80211.h
+-@@ -4171,6 +4171,141 @@ struct cfg80211_nan_band_config {
++@@ -4013,6 +4013,141 @@ struct cfg80211_nan_band_config {
+  };
+  
+  /**
+diff --git a/target/linux/generic/pending-7.4/797-01-net-ethernet-mtk_eth_soc-query-the-wireless-driver-f.patch b/target/linux/generic/pending-7.4/797-01-net-ethernet-mtk_eth_soc-query-the-wireless-driver-f.patch
+index 61d81d6e31..c6d99c6d28 100644
+--- a/target/linux/generic/pending-7.4/797-01-net-ethernet-mtk_eth_soc-query-the-wireless-driver-f.patch
++++ b/target/linux/generic/pending-7.4/797-01-net-ethernet-mtk_eth_soc-query-the-wireless-driver-f.patch
+@@ -7,7 +7,7 @@ Packets that the PPE forwards to a WLAN station bypass the wireless
+ stack, so the SCS and MSCS rules of the station are not applied to
+ them. Query the wireless driver for the user priority of a flow before
+ the entry is bound, and store the result in the TID field of the WINFO
+-data. Only netsys v3 has this field.
++data. Only netsys v3 has this field, so older SoCs skip the query.
+ 
+ The query happens in __mtk_ppe_check_skb(), because that is the only
+ place where the flow of an entry is known for both rule based entries
+@@ -21,6 +21,9 @@ provided, the entry stays unbound.
+ The DSCP of the packet that binds the entry is passed along for the
+ QoS map fallback, so that a flow without a matching rule gets the
+ priority that the software path gives its frames, instead of TID 0.
++The DSCP is read behind a MediaTek switch tag, a VLAN tag and a PPPoE
++session header. Behind another switch tag the offset of the IP header
++is not known, so no DSCP is passed.
+ 
+ Add a flush callback for the wireless driver to use when the rules of
+ a station change, or when the learned priority of one flow changes. It
+@@ -59,9 +62,12 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  void mtk_flow_offload_cleanup(struct mtk_eth *eth, struct list_head *list);
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
+-@@ -9,11 +9,13 @@
++@@ -8,12 +8,16 @@
++ #include <linux/platform_device.h>
+  #include <linux/if_ether.h>
+  #include <linux/if_vlan.h>
+++#include <linux/if_pppox.h>
+++#include <linux/ppp_defs.h>
+  
+ +#include <net/cfg80211.h>
+  #include <net/dst_metadata.h>
+@@ -73,7 +79,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  #include "mtk_ppe.h"
+  #include "mtk_ppe_regs.h"
+  
+-@@ -475,6 +477,160 @@ int mtk_foe_entry_set_wdma(struct mtk_et
++@@ -475,6 +479,182 @@ int mtk_foe_entry_set_wdma(struct mtk_et
+  	return 0;
+  }
+  
+@@ -101,10 +107,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	put_unaligned_be16(l2->dest_mac_lo, info->key.da + 4);
+ +	put_unaligned_be32(l2->src_mac_hi, info->key.sa);
+ +	put_unaligned_be16(l2->src_mac_lo, info->key.sa + 4);
+-+	info->key.eth_type = htons(l2->etype);
+ +	info->present = BIT(CFG80211_FLOW_F_ETH_DA) |
+-+			BIT(CFG80211_FLOW_F_ETH_SA) |
+-+			BIT(CFG80211_FLOW_F_ETH_TYPE);
+++			BIT(CFG80211_FLOW_F_ETH_SA);
+ +
+ +	switch (type) {
+ +	case MTK_PPE_PKT_TYPE_IPV4_HNAPT:
+@@ -113,6 +117,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +			t = &entry->ipv4.new;
+ +		else
+ +			t = &entry->ipv4.orig;
+++		info->key.eth_type = htons(ETH_P_IP);
+ +		info->key.ip_version = 4;
+ +		info->key.src.s6_addr32[0] = cpu_to_be32(t->src_ip);
+ +		info->key.dst.s6_addr32[0] = cpu_to_be32(t->dest_ip);
+@@ -129,6 +134,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +		break;
+ +	case MTK_PPE_PKT_TYPE_IPV6_ROUTE_3T:
+ +	case MTK_PPE_PKT_TYPE_IPV6_ROUTE_5T:
+++		info->key.eth_type = htons(ETH_P_IPV6);
+ +		info->key.ip_version = 6;
+ +		for (i = 0; i < 4; i++) {
+ +			info->key.src.s6_addr32[i] =
+@@ -152,7 +158,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +		return;
+ +	}
+ +
+-+	info->present |= BIT(CFG80211_FLOW_F_IP_VERSION) |
+++	info->present |= BIT(CFG80211_FLOW_F_ETH_TYPE) |
+++			 BIT(CFG80211_FLOW_F_IP_VERSION) |
+ +			 BIT(CFG80211_FLOW_F_IP_SRC) |
+ +			 BIT(CFG80211_FLOW_F_IP_DST) |
+ +			 BIT(CFG80211_FLOW_F_PROTO);
+@@ -161,12 +168,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +static void
+ +mtk_foe_entry_set_tid(struct mtk_eth *eth, struct mtk_foe_entry *entry, u8 tid)
+ +{
+-+	struct mtk_foe_mac_info *l2;
+-+
+-+	if (!mtk_is_netsys_v3_or_greater(eth))
+-+		return;
+++	struct mtk_foe_mac_info *l2 = mtk_foe_entry_l2(eth, entry);
+ +
+-+	l2 = mtk_foe_entry_l2(eth, entry);
+ +	l2->amsdu &= ~MTK_FOE_WINFO_AMSDU_TID;
+ +	l2->amsdu |= FIELD_PREP(MTK_FOE_WINFO_AMSDU_TID, tid);
+ +}
+@@ -179,6 +182,12 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	u8 buf[2], *p;
+ +
+ +	if (proto == htons(ETH_P_XDSA)) {
+++#if IS_ENABLED(CONFIG_NET_DSA)
+++		if (!netdev_uses_dsa(skb->dev) ||
+++		    skb->dev->dsa_ptr->tag_ops->proto != DSA_TAG_PROTO_MTK)
+++			return -1;
+++#endif
+++
+ +		if (!skb_metadata_dst(skb))
+ +			off += 4;
+ +
+@@ -198,6 +207,24 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +		off += 4;
+ +	}
+ +
+++	if (proto == htons(ETH_P_PPP_SES)) {
+++		p = skb_header_pointer(skb, off + PPPOE_SES_HLEN, 2, buf);
+++		if (!p)
+++			return -1;
+++
+++		switch (get_unaligned((__be16 *)p)) {
+++		case htons(PPP_IP):
+++			proto = htons(ETH_P_IP);
+++			break;
+++		case htons(PPP_IPV6):
+++			proto = htons(ETH_P_IPV6);
+++			break;
+++		default:
+++			return -1;
+++		}
+++		off += PPPOE_SES_HLEN;
+++	}
+++
+ +	p = skb_header_pointer(skb, off + 2, 2, buf);
+ +	if (!p)
+ +		return -1;
+@@ -219,7 +246,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	struct cfg80211_flow_info info;
+ +	u8 tid = 0;
+ +
+-+	if (base->wed_index < 0)
+++	/* Only netsys v3 can store the answer */
+++	if (base->wed_index < 0 || !mtk_is_netsys_v3_or_greater(ppe->eth))
+ +		return true;
+ +
+ +	mtk_foe_entry_get_flow(ppe->eth, foe, false, &info);
+@@ -234,7 +262,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  int mtk_foe_entry_set_queue(struct mtk_eth *eth, struct mtk_foe_entry *entry,
+  			    unsigned int queue)
+  {
+-@@ -522,6 +678,22 @@ mtk_flow_entry_match(struct mtk_eth *eth
++@@ -522,6 +702,22 @@ mtk_flow_entry_match(struct mtk_eth *eth
+  }
+  
+  static void
+@@ -257,7 +285,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  __mtk_foe_entry_clear(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
+  		      bool set_state)
+  {
+-@@ -536,14 +708,8 @@ __mtk_foe_entry_clear(struct mtk_ppe *pp
++@@ -536,14 +732,8 @@ __mtk_foe_entry_clear(struct mtk_ppe *pp
+  		return;
+  	}
+  
+@@ -274,7 +302,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	entry->hash = 0xffff;
+  
+  	if (entry->type != MTK_FLOW_TYPE_L2_SUBFLOW)
+-@@ -554,6 +720,66 @@ __mtk_foe_entry_clear(struct mtk_ppe *pp
++@@ -554,6 +744,66 @@ __mtk_foe_entry_clear(struct mtk_ppe *pp
+  	kfree(entry);
+  }
+  
+@@ -298,7 +326,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	return match->fn(&info, rx, match->arg);
+ +}
+ +
+-+/* A bound subflow whose hardware entry the hardware reused no longer matches */
+++/* The hardware can reuse the entry of a bound subflow for another flow */
+ +static bool
+ +mtk_foe_subflow_match(struct mtk_ppe *ppe, struct mtk_flow_entry *subflow,
+ +		      bool rx, const struct mtk_flow_match *match)
+@@ -341,7 +369,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  static int __mtk_foe_entry_idle_time(struct mtk_ppe *ppe, u32 ib1)
+  {
+  	u32 ib1_ts_mask = mtk_get_ib1_ts_mask(ppe->eth);
+-@@ -748,7 +974,7 @@ int mtk_foe_entry_commit(struct mtk_ppe
++@@ -748,7 +998,7 @@ int mtk_foe_entry_commit(struct mtk_ppe
+  
+  static void
+  mtk_foe_entry_commit_subflow(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
+@@ -350,7 +378,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+  	const struct mtk_soc_data *soc = ppe->eth->soc;
+  	struct mtk_flow_entry *flow_info;
+-@@ -763,9 +989,12 @@ mtk_foe_entry_commit_subflow(struct mtk_
++@@ -763,9 +1013,12 @@ mtk_foe_entry_commit_subflow(struct mtk_
+  
+  	flow_info->type = MTK_FLOW_TYPE_L2_SUBFLOW;
+  	flow_info->hash = hash;
+@@ -366,7 +394,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  
+  	hwe = mtk_foe_get_entry(ppe, hash);
+  	memcpy(&flow_info->data, hwe, soc->foe_entry_size);
+-@@ -784,10 +1013,20 @@ mtk_foe_entry_commit_subflow(struct mtk_
++@@ -784,10 +1037,20 @@ mtk_foe_entry_commit_subflow(struct mtk_
+  
+  	*mtk_foe_entry_ib2(ppe->eth, &flow_info->data) = entry->data.bridge.ib2;
+  
+@@ -388,7 +416,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+  	const struct mtk_soc_data *soc = ppe->eth->soc;
+  	struct hlist_head *head = &ppe->foe_flow[hash / soc->hash_offset];
+-@@ -799,6 +1038,7 @@ void __mtk_ppe_check_skb(struct mtk_ppe
++@@ -799,6 +1062,7 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+  	struct ethhdr *eh;
+  	bool found = false;
+  	int entry_len;
+@@ -396,7 +424,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	u8 *tag;
+  
+  	spin_lock_bh(&ppe_lock);
+-@@ -809,6 +1049,8 @@ void __mtk_ppe_check_skb(struct mtk_ppe
++@@ -809,6 +1073,8 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+  	entry_len = mtk_flow_entry_match_len(ppe->eth, hwe);
+  	memcpy(&foe, hwe, entry_len);
+  
+@@ -405,7 +433,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	hlist_for_each_entry_safe(entry, n, head, list) {
+  		if (found ||
+  		    !mtk_flow_entry_match(ppe->eth, entry, &foe, entry_len)) {
+-@@ -817,9 +1059,16 @@ void __mtk_ppe_check_skb(struct mtk_ppe
++@@ -817,9 +1083,16 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+  			continue;
+  		}
+  
+@@ -423,7 +451,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	}
+  
+  	if (found)
+-@@ -856,7 +1105,8 @@ void __mtk_ppe_check_skb(struct mtk_ppe
++@@ -856,7 +1129,8 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+  	if (!entry)
+  		goto out;
+  
+@@ -435,7 +463,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	spin_unlock_bh(&ppe_lock);
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
+-@@ -8,6 +8,17 @@
++@@ -8,6 +8,18 @@
+  #include <linux/bitfield.h>
+  #include <linux/rhashtable.h>
+  
+@@ -446,14 +474,15 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ + * set for an entry that carries the frames of the station.
+ + */
+ +struct mtk_flow_match {
+-+	bool (*fn)(const struct cfg80211_flow_info *info, bool rx, void *arg);
+-+	void *arg;
+++	bool (*fn)(const struct cfg80211_flow_info *info, bool rx,
+++		   const void *arg);
+++	const void *arg;
+ +};
+ +
+  #define MTK_PPE_ENTRIES_SHIFT		4
+  #define MTK_PPE_ENTRIES			(1024 << MTK_PPE_ENTRIES_SHIFT)
+  #define MTK_PPE_HASH_MASK		(MTK_PPE_ENTRIES - 1)
+-@@ -303,8 +314,11 @@ struct mtk_flow_entry {
++@@ -303,8 +315,11 @@ struct mtk_flow_entry {
+  	};
+  	u8 type;
+  	s8 wed_index;
+@@ -465,7 +494,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	struct mtk_foe_entry data;
+  	struct rhash_head node;
+  	unsigned long cookie;
+-@@ -357,10 +371,12 @@ int mtk_ppe_stop(struct mtk_ppe *ppe);
++@@ -357,10 +372,12 @@ int mtk_ppe_stop(struct mtk_ppe *ppe);
+  int mtk_ppe_prepare_reset(struct mtk_ppe *ppe);
+  struct mtk_foe_accounting *mtk_ppe_mib_entry_read(struct mtk_ppe *ppe, u16 index);
+  
+@@ -480,7 +509,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+  	u16 now, diff;
+  
+-@@ -376,7 +392,7 @@ mtk_ppe_check_skb(struct mtk_ppe *ppe, s
++@@ -376,7 +393,7 @@ mtk_ppe_check_skb(struct mtk_ppe *ppe, s
+  		return;
+  
+  	ppe->foe_check_time[hash] = now;
+@@ -489,7 +518,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  }
+  
+  int mtk_foe_entry_prepare(struct mtk_eth *eth, struct mtk_foe_entry *entry,
+-@@ -405,6 +421,8 @@ int mtk_foe_entry_set_queue(struct mtk_e
++@@ -405,6 +422,8 @@ int mtk_foe_entry_set_queue(struct mtk_e
+  			    unsigned int queue);
+  int mtk_foe_entry_commit(struct mtk_ppe *ppe, struct mtk_flow_entry *entry);
+  void mtk_foe_entry_clear(struct mtk_ppe *ppe, struct mtk_flow_entry *entry);
+@@ -500,7 +529,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  			     int *idle);
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
+-@@ -227,7 +227,7 @@ mtk_flow_get_dsa_port(struct net_device
++@@ -223,7 +223,7 @@ mtk_flow_get_dsa_port(struct net_device
+  static int
+  mtk_flow_set_output_device(struct mtk_eth *eth, struct mtk_foe_entry *foe,
+  			   struct net_device *dev, const u8 *dest_mac,
+@@ -509,7 +538,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+  	struct mtk_wdma_info info = {};
+  	struct mtk_mac *mac;
+-@@ -255,6 +255,7 @@ mtk_flow_set_output_device(struct mtk_et
++@@ -251,6 +251,7 @@ mtk_flow_set_output_device(struct mtk_et
+  			pse_port = 3;
+  		}
+  		*wed_index = info.wdma_idx;
+@@ -517,7 +546,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  		goto out;
+  	}
+  
+-@@ -322,6 +323,7 @@ mtk_flow_offload_replace(struct mtk_eth
++@@ -318,6 +319,7 @@ mtk_flow_offload_replace(struct mtk_eth
+  	int offload_type = 0;
+  	int wed_index = -1;
+  	u16 addr_type = 0;
+@@ -525,7 +554,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	u8 l4proto = 0;
+  	int err = 0;
+  	int i;
+-@@ -531,7 +533,7 @@ mtk_flow_offload_replace(struct mtk_eth
++@@ -527,7 +529,7 @@ mtk_flow_offload_replace(struct mtk_eth
+  	}
+  
+  	err = mtk_flow_set_output_device(eth, &foe, odev, data.eth.h_dest,
+@@ -534,7 +563,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	if (err)
+  		return err;
+  
+-@@ -554,7 +556,9 @@ mtk_flow_offload_replace(struct mtk_eth
++@@ -550,7 +552,9 @@ mtk_flow_offload_replace(struct mtk_eth
+  	entry->cookie = f->cookie;
+  	memcpy(&entry->data, &foe, sizeof(entry->data));
+  	entry->wed_index = wed_index;
+@@ -544,7 +573,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  
+  	err = mtk_foe_entry_commit(eth->ppe[entry->ppe_index], entry);
+  	if (err < 0)
+-@@ -645,6 +649,66 @@ int mtk_flow_offload_cmd(struct mtk_eth
++@@ -641,6 +645,66 @@ int mtk_flow_offload_cmd(struct mtk_eth
+  	return err;
+  }
+  
+@@ -632,7 +661,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	return hw;
+  }
+  
+-@@ -1137,6 +1142,9 @@ __mtk_wed_detach(struct mtk_wed_device *
++@@ -1140,6 +1145,9 @@ __mtk_wed_detach(struct mtk_wed_device *
+  {
+  	struct mtk_wed_hw *hw = dev->hw;
+  
+@@ -642,7 +671,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	mtk_wed_deinit(dev);
+  
+  	mtk_wdma_rx_reset(dev);
+-@@ -1172,6 +1180,24 @@ __mtk_wed_detach(struct mtk_wed_device *
++@@ -1175,6 +1183,24 @@ __mtk_wed_detach(struct mtk_wed_device *
+  	hw->wed_dev = NULL;
+  }
+  
+@@ -667,7 +696,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  static void
+  mtk_wed_detach(struct mtk_wed_device *dev)
+  {
+-@@ -1971,7 +1997,7 @@ mtk_wed_wdma_tx_ring_setup(struct mtk_we
++@@ -1973,7 +1999,7 @@ mtk_wed_wdma_tx_ring_setup(struct mtk_we
+  
+  static void
+  mtk_wed_ppe_check(struct mtk_wed_device *dev, struct sk_buff *skb,
+@@ -676,7 +705,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+  	struct mtk_eth *eth = dev->hw->eth;
+  	struct ethhdr *eh;
+-@@ -1985,7 +2011,22 @@ mtk_wed_ppe_check(struct mtk_wed_device
++@@ -1987,7 +2013,22 @@ mtk_wed_ppe_check(struct mtk_wed_device
+  	skb_set_mac_header(skb, 0);
+  	eh = eth_hdr(skb);
+  	skb->protocol = eh->h_proto;
+@@ -688,8 +717,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +static void
+ +mtk_wed_flow_flush(struct mtk_wed_device *dev, u16 wcid,
+ +		   bool (*match)(const struct cfg80211_flow_info *info,
+-+				 bool rx, void *arg),
+-+		   void *arg)
+++				 bool rx, const void *arg),
+++		   const void *arg)
+ +{
+ +	struct mtk_flow_match m = {
+ +		.fn = match,
+@@ -700,7 +729,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  }
+  
+  static void
+-@@ -2825,6 +2866,7 @@ void mtk_wed_add_hw(struct device_node *
++@@ -2827,6 +2868,7 @@ void mtk_wed_add_hw(struct device_node *
+  		.rro_rx_ring_setup = mtk_wed_rro_rx_ring_setup,
+  		.msdu_pg_rx_ring_setup = mtk_wed_msdu_pg_rx_ring_setup,
+  		.ind_rx_ring_setup = mtk_wed_ind_rx_ring_setup,
+@@ -768,8 +797,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  				 void __iomem *regs);
+ +	void (*flow_flush)(struct mtk_wed_device *dev, u16 wcid,
+ +			   bool (*match)(const struct cfg80211_flow_info *info,
+-+					 bool rx, void *arg),
+-+			   void *arg);
+++					 bool rx, const void *arg),
+++			   const void *arg);
+  };
+  
+  extern const struct mtk_wed_ops __rcu *mtk_soc_wed_ops;
+@@ -814,7 +843,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  #endif
+ --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+-@@ -2604,7 +2604,7 @@ static int mtk_poll_rx(struct napi_struc
++@@ -2609,7 +2609,7 @@ static int mtk_poll_rx(struct napi_struc
+  		}
+  
+  		if (reason == MTK_PPE_CPU_REASON_HIT_UNBIND_RATE_REACHED)
+diff --git a/target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-idle-time-of-off.patch b/target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-last-use-of-offl.patch
+similarity index 69%
+rename from target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-idle-time-of-off.patch
+rename to target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-last-use-of-offl.patch
+index 610ff0beed..d1811326ba 100644
+--- a/target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-idle-time-of-off.patch
++++ b/target/linux/generic/pending-7.4/797-02-net-ethernet-mtk_eth_soc-report-the-last-use-of-offl.patch
+@@ -1,32 +1,34 @@
+ From: Felix Fietkau <nbd@nbd.name>
+ Date: Tue, 13 Oct 2026 12:04:02 +0200
+-Subject: [PATCH] net: ethernet: mtk_eth_soc: report the idle time of offloaded
++Subject: [PATCH] net: ethernet: mtk_eth_soc: report the last use of offloaded
+  flows
+ 
+ A learned MSCS entry in mac80211 expires when no uplink frame reaches
+-it for the stream timeout, which is the case as soon as the uplink is
+-offloaded. Add a callback that returns how long ago the PPE last hit
+-an entry of a station that matches a flow, so that the wireless driver
+-can keep a learned entry alive while the hardware forwards the flow.
+-The PPE keeps a timestamp per entry, which the flow statistics already
+-report.
++it for the stream timeout. That is the case as soon as the uplink is
++offloaded. Add a callback that reports when the PPE last hit an entry
++of a station that matches a flow. The wireless driver can then keep a
++learned entry alive while the hardware forwards the flow. The entries
++that carry the frames of the station count as well.
++
++The first user, mt7996, follows in a separate series.
+ 
+ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ 
+ --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+ +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+-@@ -1578,6 +1578,8 @@ int mtk_eth_setup_tc(struct net_device *
++@@ -1578,6 +1578,9 @@ int mtk_eth_setup_tc(struct net_device *
+  		     void *type_data);
+  void mtk_flow_offload_unbind_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
+  				  struct mtk_flow_match *match);
+-+int mtk_flow_offload_idle_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
+-+			       const struct mtk_flow_match *match);
+++int mtk_flow_offload_stats_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
+++				const struct mtk_flow_match *match,
+++				unsigned long *lastused);
+  int mtk_flow_offload_cmd(struct mtk_eth *eth, struct flow_cls_offload *cls,
+  			 int ppe_index);
+  void mtk_flow_offload_cleanup(struct mtk_eth *eth, struct list_head *list);
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
+-@@ -1112,6 +1112,52 @@ out:
++@@ -1136,6 +1136,52 @@ out:
+  	spin_unlock_bh(&ppe_lock);
+  }
+  
+@@ -81,7 +83,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	if (!ppe)
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
+-@@ -423,6 +423,8 @@ int mtk_foe_entry_commit(struct mtk_ppe
++@@ -424,6 +424,8 @@ int mtk_foe_entry_commit(struct mtk_ppe
+  void mtk_foe_entry_clear(struct mtk_ppe *ppe, struct mtk_flow_entry *entry);
+  void mtk_foe_entry_unbind(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
+  			  bool rx, const struct mtk_flow_match *match);
+@@ -92,7 +94,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  			     int *idle);
+ --- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
+-@@ -709,6 +709,36 @@ void mtk_flow_offload_unbind_wcid(struct
++@@ -705,6 +705,42 @@ void mtk_flow_offload_unbind_wcid(struct
+  				   mtk_flow_entry_unbind_cb, match);
+  }
+  
+@@ -106,14 +108,16 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +		       bool rx, void *arg)
+ +{
+ +	struct mtk_flow_idle *data = arg;
+-+	int idle = mtk_foe_entry_flow_idle(ppe, entry, rx, data->match);
+++	int idle;
+ +
+++	idle = mtk_foe_entry_flow_idle(ppe, entry, rx, data->match);
+ +	if (idle >= 0 && (data->idle < 0 || idle < data->idle))
+ +		data->idle = idle;
+ +}
+ +
+-+int mtk_flow_offload_idle_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
+-+			       const struct mtk_flow_match *match)
+++int mtk_flow_offload_stats_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
+++				const struct mtk_flow_match *match,
+++				unsigned long *lastused)
+ +{
+ +	struct mtk_flow_idle data = {
+ +		.match = match,
+@@ -122,8 +126,12 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +
+ +	mtk_flow_offload_walk_wcid(eth, wed_index, wcid,
+ +				   mtk_flow_entry_idle_cb, &data);
+++	if (data.idle < 0)
+++		return data.idle;
+++
+++	*lastused = jiffies - data.idle * HZ;
+ +
+-+	return data.idle;
+++	return 0;
+ +}
+ +
+  static int
+@@ -131,33 +139,33 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  {
+ --- a/drivers/net/ethernet/mediatek/mtk_wed.c
+ +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
+-@@ -2029,6 +2029,21 @@ mtk_wed_flow_flush(struct mtk_wed_device
++@@ -2031,6 +2031,21 @@ mtk_wed_flow_flush(struct mtk_wed_device
+  	mtk_flow_offload_unbind_wcid(dev->hw->eth, dev->hw->index, wcid, &m);
+  }
+  
+ +static int
+-+mtk_wed_flow_idle(struct mtk_wed_device *dev, u16 wcid,
+-+		  bool (*match)(const struct cfg80211_flow_info *info,
+-+				bool rx, void *arg),
+-+		  void *arg)
+++mtk_wed_flow_stats(struct mtk_wed_device *dev, u16 wcid,
+++		   bool (*match)(const struct cfg80211_flow_info *info,
+++				 bool rx, const void *arg),
+++		   const void *arg, unsigned long *lastused)
+ +{
+ +	struct mtk_flow_match m = {
+ +		.fn = match,
+ +		.arg = arg,
+ +	};
+ +
+-+	return mtk_flow_offload_idle_wcid(dev->hw->eth, dev->hw->index, wcid,
+-+					  &m);
+++	return mtk_flow_offload_stats_wcid(dev->hw->eth, dev->hw->index, wcid,
+++					   &m, lastused);
+ +}
+ +
+  static void
+  mtk_wed_configure_irq(struct mtk_wed_device *dev, u32 irq_mask)
+  {
+-@@ -2867,6 +2882,7 @@ void mtk_wed_add_hw(struct device_node *
++@@ -2869,6 +2884,7 @@ void mtk_wed_add_hw(struct device_node *
+  		.msdu_pg_rx_ring_setup = mtk_wed_msdu_pg_rx_ring_setup,
+  		.ind_rx_ring_setup = mtk_wed_ind_rx_ring_setup,
+  		.flow_flush = mtk_wed_flow_flush,
+-+		.flow_idle = mtk_wed_flow_idle,
+++		.flow_stats = mtk_wed_flow_stats,
+  	};
+  	struct device_node *eth_np = eth->dev->of_node;
+  	struct platform_device *pdev;
+@@ -165,12 +173,12 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +++ b/include/linux/soc/mediatek/mtk_wed.h
+ @@ -233,6 +233,10 @@ struct mtk_wed_ops {
+  			   bool (*match)(const struct cfg80211_flow_info *info,
+- 					 bool rx, void *arg),
+- 			   void *arg);
+-+	int (*flow_idle)(struct mtk_wed_device *dev, u16 wcid,
+-+			 bool (*match)(const struct cfg80211_flow_info *info,
+-+				       bool rx, void *arg),
+-+			 void *arg);
++ 					 bool rx, const void *arg),
++ 			   const void *arg);
+++	int (*flow_stats)(struct mtk_wed_device *dev, u16 wcid,
+++			  bool (*match)(const struct cfg80211_flow_info *info,
+++					bool rx, const void *arg),
+++			  const void *arg, unsigned long *lastused);
+  };
+  
+  extern const struct mtk_wed_ops __rcu *mtk_soc_wed_ops;
+@@ -178,8 +186,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  	(_dev)->ops->ind_rx_ring_setup(_dev, _regs)
+  #define mtk_wed_device_flow_flush(_dev, _wcid, _match, _arg) \
+  	(_dev)->ops->flow_flush(_dev, _wcid, _match, _arg)
+-+#define mtk_wed_device_flow_idle(_dev, _wcid, _match, _arg) \
+-+	(_dev)->ops->flow_idle(_dev, _wcid, _match, _arg)
+++#define mtk_wed_device_flow_stats(_dev, _wcid, _match, _arg, _lastused) \
+++	(_dev)->ops->flow_stats(_dev, _wcid, _match, _arg, _lastused)
+  
+  #else
+  static inline bool mtk_wed_device_active(struct mtk_wed_device *dev)
+@@ -187,8 +195,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+  #define mtk_wed_device_ind_rx_ring_setup(_dev, _regs) -ENODEV
+  #define mtk_wed_device_flow_flush(_dev, _wcid, _match, _arg) \
+  	do { (void)(_match); (void)(_arg); } while (0)
+-+#define mtk_wed_device_flow_idle(_dev, _wcid, _match, _arg) \
+-+	({ (void)(_match); (void)(_arg); -ENODEV; })
+++#define mtk_wed_device_flow_stats(_dev, _wcid, _match, _arg, _lastused) \
+++	({ (void)(_match); (void)(_arg); (void)(_lastused); -ENODEV; })
+  #endif
+  
+  #endif
+diff --git a/target/linux/generic/pending-7.4/798-net-ethernet-mtk_wed-free-the-hw_rro-buffers-once-in.patch b/target/linux/generic/pending-7.4/798-net-ethernet-mtk_wed-free-the-hw_rro-buffers-once-in.patch
+deleted file mode 100644
+index af8a4a0b17..0000000000
+--- a/target/linux/generic/pending-7.4/798-net-ethernet-mtk_wed-free-the-hw_rro-buffers-once-in.patch
++++ /dev/null
+@@ -1,41 +0,0 @@
+-From 42c68407a0be98b1e706cb23fd7feba235521ee5 Mon Sep 17 00:00:00 2001
+-From: Rex Lu <rex.lu@mediatek.com>
+-Date: Fri, 27 Sep 2024 13:46:33 +0800
+-Subject: [PATCH] net: ethernet: mtk_wed: free the hw_rro buffers once in a rx
+- reset
+-
+-Since the WED 3.0 reset support, mtk_wed_rx_reset() calls
+-mtk_wed_hwrro_free_buffer() after mtk_wed_free_rx_buffer(), which
+-already frees the hw_rro buffers. The second call walks the freed page
+-list and passes stale pointers to __free_page(). An MT7996 with hw_rro
+-on MT7988 hits this on the first reset:
+-
+-  Unable to handle kernel paging request at virtual address 7a901ab7624f6322
+-  pc : ___free_pages+0x14/0x90
+-  Call trace:
+-   ___free_pages+0x14/0x90 (P)
+-   __free_pages+0x10/0x18
+-   mtk_wed_hwrro_free_buffer+0x5c/0xc0
+-   mtk_wed_reset_dma+0x790/0xb00
+-   mt7996_dma_reset+0x1b0/0x444 [mt7996e]
+-   mt7996_mac_reset_work+0x354/0x1280 [mt7996e]
+-
+-Free the hw_rro buffers only through mtk_wed_free_rx_buffer(), as
+-before the reset support was added.
+-
+-Fixes: 1543b8ff02f0 ("net: ethernet: mtk_wed: add wed 3.0 reset support")
+-Signed-off-by: Felix Fietkau <nbd@nbd.name>
+----
+- drivers/net/ethernet/mediatek/mtk_wed.c | 1 -
+- 1 file changed, 1 deletion(-)
+-
+---- a/drivers/net/ethernet/mediatek/mtk_wed.c
+-+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
+-@@ -1755,7 +1755,6 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+- 				   false);
+- 	}
+- 	mtk_wed_free_rx_buffer(dev);
+--	mtk_wed_hwrro_free_buffer(dev);
+- 
+- 	return 0;
+- }
+diff --git a/target/linux/generic/pending-7.4/799-01-net-ethernet-mtk_wed-clear-the-rx-buffer-pointers-af.patch b/target/linux/generic/pending-7.4/799-01-net-ethernet-mtk_wed-clear-the-rx-buffer-pointers-af.patch
+deleted file mode 100644
+index 651a5712ec..0000000000
+--- a/target/linux/generic/pending-7.4/799-01-net-ethernet-mtk_wed-clear-the-rx-buffer-pointers-af.patch
++++ /dev/null
+@@ -1,45 +0,0 @@
+-From 235764ad1e048fb9513a02d15bfd6cbe5b21edcb Mon Sep 17 00:00:00 2001
+-From: Felix Fietkau <nbd@nbd.name>
+-Date: Mon, 26 Oct 2026 12:57:31 +0100
+-Subject: [PATCH 1/3] net: ethernet: mtk_wed: clear the rx buffer pointers
+- after freeing them
+-
+-mtk_wed_free_rx_buffer() and mtk_wed_hwrro_free_buffer() keep
+-rx_buf_ring.desc, hw_rro.desc and hw_rro.pages after freeing them.
+-mtk_wed_rx_reset() frees the buffers, and the restart allocates them
+-again in mtk_wed_rx_buffer_alloc(). If an allocation there fails before
+-the new pointer is stored, the freed pointer stays, and
+-__mtk_wed_detach() frees it a second time.
+-
+-Clear the pointers after the free, so that a pointer is only set while
+-its buffer is allocated.
+-
+-Fixes: b08134c6e109 ("net: ethernet: mtk_wed: add mtk_wed_rx_reset routine")
+-Fixes: 6757d345dd7d ("net: ethernet: mtk_wed: introduce hw_rro support for MT7988")
+-Signed-off-by: Felix Fietkau <nbd@nbd.name>
+----
+- drivers/net/ethernet/mediatek/mtk_wed.c | 3 +++
+- 1 file changed, 3 insertions(+)
+-
+---- a/drivers/net/ethernet/mediatek/mtk_wed.c
+-+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
+-@@ -886,9 +886,11 @@ mtk_wed_hwrro_free_buffer(struct mtk_wed
+- 
+- 	dma_free_coherent(dev->hw->dev, dev->hw_rro.size * sizeof(*desc),
+- 			  desc, dev->hw_rro.desc_phys);
+-+	dev->hw_rro.desc = NULL;
+- 
+- free_pagelist:
+- 	kfree(page_list);
+-+	dev->hw_rro.pages = NULL;
+- }
+- 
+- static void
+-@@ -902,6 +904,7 @@ mtk_wed_free_rx_buffer(struct mtk_wed_de
+- 	dev->wlan.release_rx_buf(dev);
+- 	dma_free_coherent(dev->hw->dev, dev->rx_buf_ring.size * sizeof(*desc),
+- 			  desc, dev->rx_buf_ring.desc_phys);
+-+	dev->rx_buf_ring.desc = NULL;
+- 
+- 	mtk_wed_hwrro_free_buffer(dev);
+- }
+diff --git a/target/linux/generic/pending-7.4/799-02-net-ethernet-mtk_wed-free-the-rx-buffers-when-the-wo.patch b/target/linux/generic/pending-7.4/799-02-net-ethernet-mtk_wed-free-the-rx-buffers-when-the-wo.patch
+index 17b8bcfb61..f0a59a4586 100644
+--- a/target/linux/generic/pending-7.4/799-02-net-ethernet-mtk_wed-free-the-rx-buffers-when-the-wo.patch
++++ b/target/linux/generic/pending-7.4/799-02-net-ethernet-mtk_wed-free-the-rx-buffers-when-the-wo.patch
+@@ -27,7 +27,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
+ +	if (!dev->wlan.hw_rro || dev->hw_rro.desc)
+  		return 0;
+  
+- 	page_list = kzalloc_objs(*page_list, n_pages);
++ 	page_list = kcalloc(n_pages, sizeof(*page_list), GFP_KERNEL);
+ @@ -842,6 +842,9 @@ mtk_wed_rx_buffer_alloc(struct mtk_wed_d
+  	struct mtk_wed_bm_desc *desc;
+  	dma_addr_t desc_phys;

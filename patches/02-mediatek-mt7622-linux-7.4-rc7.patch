@@ -1,74 +1,20 @@
-diff --git a/include/kernel-build.mk b/include/kernel-build.mk
-index a7d83c8..a39e1f2 100644
---- a/include/kernel-build.mk
-+++ b/include/kernel-build.mk
-@@ -171,7 +171,6 @@ define BuildKernel
-   $(LINUX_DIR)/.modules: export STAGING_PREFIX=$$(STAGING_DIR_HOST)
-   $(LINUX_DIR)/.modules: export PKG_CONFIG_PATH=$$(STAGING_DIR_HOST)/lib/pkgconfig
-   $(LINUX_DIR)/.modules: export PKG_CONFIG_LIBDIR=$$(STAGING_DIR_HOST)/lib/pkgconfig
--  $(LINUX_DIR)/.modules: export FAIL_ON_UNCONFIGURED=1
-   $(LINUX_DIR)/.modules: $(STAMP_CONFIGURED) $(LINUX_DIR)/.config FORCE
- 	$(call BuildTimeLog,begin,compile)
- 	$(Kernel/CompileModules)
-diff --git a/package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch b/package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
-new file mode 100644
-index 0000000..f9f051d
---- /dev/null
-+++ b/package/kernel/mac80211/patches/subsys/514-wifi-cfg80211-pass-the-net-namespace-to-wireless_nlevent_flush.patch
-@@ -0,0 +1,36 @@
-+Subject: [PATCH] wifi: cfg80211: pass the net namespace to wireless_nlevent_flush()
-+
-+Kernel 7.3.7 changed wireless_nlevent_flush() to take the network
-+namespace whose queued events are to be flushed, and to flush only that
-+namespace. The in-tree cfg80211 netdev notifier calls
-+wireless_nlevent_flush(dev_net(dev)) accordingly.
-+
-+backports-7.2 still calls the no-argument variant from
-+cfg80211_netdev_notifier_call(), which fails to compile against the 7.3.7
-+headers ("too few arguments to function 'wireless_nlevent_flush'").
-+Call it with dev_net(dev) behind LINUX_VERSION_IS_GEQ(7,3,7) to match
-+the in-tree code, keeping the no-argument call for older kernels.
-+
-+net/wireless/core.c is the only compiled object referencing the function
-+in this configuration: CONFIG_WEXT_CORE and CPTCFG_CFG80211_WEXT are
-+both unset, so backports wext-core.o and wext-compat.o/wext-sme.o are
-+not built.
-+
-+---
-+ net/wireless/core.c | 4 ++++
-+ 1 file changed, 4 insertions(+)
-+
-+--- a/net/wireless/core.c
-++++ b/net/wireless/core.c
-+@@ -1864,7 +1864,11 @@ static int cfg80211_netdev_notifier_call
-+ 		return NOTIFY_DONE;
-+ 	}
-+ 
-++#if LINUX_VERSION_IS_GEQ(7,3,7)
-++	wireless_nlevent_flush(dev_net(dev));
-++#else
-+ 	wireless_nlevent_flush();
-++#endif
-+ 
-+ 	return NOTIFY_OK;
-+ }
 diff --git a/target/linux/mediatek/Makefile b/target/linux/mediatek/Makefile
-index 2515948..78dca0f 100644
+index 2515948b68..5b9aa37f74 100644
 --- a/target/linux/mediatek/Makefile
 +++ b/target/linux/mediatek/Makefile
 @@ -9,6 +9,7 @@ SUBTARGETS:=filogic mt7622 mt7623 mt7629
  FEATURES:=dt-overlay emmc fpu gpio nand pci pcie rootfs-part separate_ramdisk squashfs usb
  
  KERNEL_PATCHVER:=6.18
-+KERNEL_TESTING_PATCHVER:=7.3
++KERNEL_TESTING_PATCHVER:=7.4
  
  include $(INCLUDE_DIR)/target.mk
  DEFAULT_PACKAGES += \
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso
 new file mode 100644
-index 0000000..51d5dc6
+index 0000000000..51d5dc661a
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-eth1.dtso
 @@ -0,0 +1,34 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR MIT) */
 +/dts-v1/;
@@ -104,11 +50,11 @@ index 0000000..51d5dc6
 +		};
 +	};
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso
 new file mode 100644
-index 0000000..4cc3cf1
+index 0000000000..4cc3cf1df6
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-mxl-2p5g-phy-swp5.dtso
 @@ -0,0 +1,35 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR MIT) */
 +/dts-v1/;
@@ -145,11 +91,11 @@ index 0000000..4cc3cf1
 +		};
 +	};
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso
 new file mode 100644
-index 0000000..2251352
+index 0000000000..2251352d82
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb-spim-nand.dtso
 @@ -0,0 +1,88 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR MIT) */
 +/dts-v1/;
@@ -239,11 +185,11 @@ index 0000000..2251352
 +		};
 +	};
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts
 new file mode 100644
-index 0000000..1551577
+index 0000000000..1551577624
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7981-rfb.dts
 @@ -0,0 +1,189 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +/*
@@ -434,11 +380,11 @@ index 0000000..1551577
 +&watchdog {
 +	status = "okay";
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts
 new file mode 100644
-index 0000000..aefae82
+index 0000000000..aefae829ce
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts
 @@ -0,0 +1,61 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR MIT) */
 +
@@ -501,11 +447,11 @@ index 0000000..aefae82
 +	nvmem-cells = <&eeprom_factory_0>;
 +	nvmem-cell-names = "eeprom";
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts
 new file mode 100644
-index 0000000..bdb32de
+index 0000000000..bdb32de04d
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nor.dts
 @@ -0,0 +1,60 @@
 +/* SPDX-License-Identifier: (GPL-2.0-only OR MIT) */
 +
@@ -567,11 +513,11 @@ index 0000000..bdb32de
 +	nvmem-cells = <&eeprom_factory_0>;
 +	nvmem-cell-names = "eeprom";
 +};
-diff --git a/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi
+diff --git a/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi
 new file mode 100644
-index 0000000..1dfb64d
+index 0000000000..1dfb64d456
 --- /dev/null
-+++ b/target/linux/mediatek/files-7.3/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi
++++ b/target/linux/mediatek/files-7.4/arch/arm64/boot/dts/mediatek/mt7986a-rfb.dtsi
 @@ -0,0 +1,391 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +/*
@@ -964,12 +910,12 @@ index 0000000..1dfb64d
 +&usb_phy {
 +	status = "okay";
 +};
-diff --git a/target/linux/mediatek/filogic/config-7.3 b/target/linux/mediatek/filogic/config-7.3
+diff --git a/target/linux/mediatek/filogic/config-7.4 b/target/linux/mediatek/filogic/config-7.4
 new file mode 100644
-index 0000000..b7c4570
+index 0000000000..5710de6bc6
 --- /dev/null
-+++ b/target/linux/mediatek/filogic/config-7.3
-@@ -0,0 +1,535 @@
++++ b/target/linux/mediatek/filogic/config-7.4
+@@ -0,0 +1,534 @@
 +CONFIG_64BIT=y
 +# CONFIG_AHCI_MTK is not set
 +CONFIG_ARCH_BINFMT_ELF_EXTRA_PHDRS=y
@@ -1027,7 +973,6 @@ index 0000000..b7c4570
 +CONFIG_CC_HAVE_STACKPROTECTOR_SYSREG=y
 +CONFIG_CLKSRC_MMIO=y
 +CONFIG_CLONE_BACKWARDS=y
-+CONFIG_CMDLINE_OVERRIDE=y
 +CONFIG_COMMON_CLK=y
 +CONFIG_COMMON_CLK_MEDIATEK=y
 +# CONFIG_COMMON_CLK_MT2712 is not set
@@ -1505,12 +1450,12 @@ index 0000000..b7c4570
 +CONFIG_ZSTD_COMMON=y
 +CONFIG_ZSTD_COMPRESS=y
 +CONFIG_ZSTD_DECOMPRESS=y
-diff --git a/target/linux/mediatek/mt7622/config-7.3 b/target/linux/mediatek/mt7622/config-7.3
+diff --git a/target/linux/mediatek/mt7622/config-7.4 b/target/linux/mediatek/mt7622/config-7.4
 new file mode 100644
-index 0000000..b2fa2b2
+index 0000000000..37760bb6f9
 --- /dev/null
-+++ b/target/linux/mediatek/mt7622/config-7.3
-@@ -0,0 +1,508 @@
++++ b/target/linux/mediatek/mt7622/config-7.4
+@@ -0,0 +1,511 @@
 +CONFIG_64BIT=y
 +# CONFIG_AHCI_MTK is not set
 +# CONFIG_AIROHA_CPU_PM_DOMAIN is not set
@@ -1569,7 +1514,6 @@ index 0000000..b2fa2b2
 +CONFIG_CC_HAVE_STACKPROTECTOR_SYSREG=y
 +CONFIG_CLKSRC_MMIO=y
 +CONFIG_CLONE_BACKWARDS=y
-+# CONFIG_CMDLINE_OVERRIDE is not set
 +CONFIG_COMMON_CLK=y
 +CONFIG_COMMON_CLK_MEDIATEK=y
 +# CONFIG_COMMON_CLK_MT2712 is not set
@@ -1725,6 +1669,10 @@ index 0000000..b2fa2b2
 +CONFIG_HWMON=y
 +CONFIG_HW_RANDOM=y
 +CONFIG_HW_RANDOM_MTK=y
++CONFIG_HZ=1000
++# CONFIG_HZ_100 is not set
++CONFIG_HZ_1000=y
++# CONFIG_HZ_250 is not set
 +CONFIG_I2C=y
 +CONFIG_I2C_BOARDINFO=y
 +CONFIG_I2C_CHARDEV=y
@@ -2019,11 +1967,11 @@ index 0000000..b2fa2b2
 +CONFIG_ZSTD_COMMON=y
 +CONFIG_ZSTD_COMPRESS=y
 +CONFIG_ZSTD_DECOMPRESS=y
-diff --git a/target/linux/mediatek/patches-7.3/100-dts-update-mt7622-rfb1.patch b/target/linux/mediatek/patches-7.3/100-dts-update-mt7622-rfb1.patch
+diff --git a/target/linux/mediatek/patches-7.4/100-dts-update-mt7622-rfb1.patch b/target/linux/mediatek/patches-7.4/100-dts-update-mt7622-rfb1.patch
 new file mode 100644
-index 0000000..311e629
+index 0000000000..311e62983f
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/100-dts-update-mt7622-rfb1.patch
++++ b/target/linux/mediatek/patches-7.4/100-dts-update-mt7622-rfb1.patch
 @@ -0,0 +1,130 @@
 +From c46ccb69d17e584479df849a107423175a143c83 Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -2155,11 +2103,11 @@ index 0000000..311e629
 + };
 + 
 + &spi0 {
-diff --git a/target/linux/mediatek/patches-7.3/101-dts-update-mt7629-rfb.patch b/target/linux/mediatek/patches-7.3/101-dts-update-mt7629-rfb.patch
+diff --git a/target/linux/mediatek/patches-7.4/101-dts-update-mt7629-rfb.patch b/target/linux/mediatek/patches-7.4/101-dts-update-mt7629-rfb.patch
 new file mode 100644
-index 0000000..058b707
+index 0000000000..058b7076b3
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/101-dts-update-mt7629-rfb.patch
++++ b/target/linux/mediatek/patches-7.4/101-dts-update-mt7629-rfb.patch
 @@ -0,0 +1,73 @@
 +From c46ccb69d17e584479df849a107423175a143c83 Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -2234,11 +2182,11 @@ index 0000000..058b707
 ++		};
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/103-mt7623-enable-arch-timer.patch b/target/linux/mediatek/patches-7.3/103-mt7623-enable-arch-timer.patch
+diff --git a/target/linux/mediatek/patches-7.4/103-mt7623-enable-arch-timer.patch b/target/linux/mediatek/patches-7.4/103-mt7623-enable-arch-timer.patch
 new file mode 100644
-index 0000000..0c3359c
+index 0000000000..0c3359c37d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/103-mt7623-enable-arch-timer.patch
++++ b/target/linux/mediatek/patches-7.4/103-mt7623-enable-arch-timer.patch
 @@ -0,0 +1,20 @@
 +From d6a596012150960f0f3a214d31bbac4b607dbd1e Mon Sep 17 00:00:00 2001
 +From: Chuanhong Guo <gch981213@gmail.com>
@@ -2260,11 +2208,11 @@ index 0000000..0c3359c
 + 
 + config MACH_MT7629
 + 	bool "MediaTek MT7629 SoCs support"
-diff --git a/target/linux/mediatek/patches-7.3/104-mt7622-add-snor-irq.patch b/target/linux/mediatek/patches-7.3/104-mt7622-add-snor-irq.patch
+diff --git a/target/linux/mediatek/patches-7.4/104-mt7622-add-snor-irq.patch b/target/linux/mediatek/patches-7.4/104-mt7622-add-snor-irq.patch
 new file mode 100644
-index 0000000..1150758
+index 0000000000..1150758de1
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/104-mt7622-add-snor-irq.patch
++++ b/target/linux/mediatek/patches-7.4/104-mt7622-add-snor-irq.patch
 @@ -0,0 +1,20 @@
 +From 99cd44487e2e7205e1521a52faf498dfda6f100c Mon Sep 17 00:00:00 2001
 +From: Chuanhong Guo <gch981213@gmail.com>
@@ -2286,11 +2234,11 @@ index 0000000..1150758
 + 		clocks = <&pericfg CLK_PERI_FLASH_PD>,
 + 			 <&topckgen CLK_TOP_FLASH_SEL>;
 + 		clock-names = "spi", "sf";
-diff --git a/target/linux/mediatek/patches-7.3/105-dts-mt7622-enable-pstore.patch b/target/linux/mediatek/patches-7.3/105-dts-mt7622-enable-pstore.patch
+diff --git a/target/linux/mediatek/patches-7.4/105-dts-mt7622-enable-pstore.patch b/target/linux/mediatek/patches-7.4/105-dts-mt7622-enable-pstore.patch
 new file mode 100644
-index 0000000..04aff0d
+index 0000000000..04aff0d656
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/105-dts-mt7622-enable-pstore.patch
++++ b/target/linux/mediatek/patches-7.4/105-dts-mt7622-enable-pstore.patch
 @@ -0,0 +1,26 @@
 +From e1adb1fa39dd5ef97280ad1b2bb9e8ff4c43674f Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2318,11 +2266,11 @@ index 0000000..04aff0d
 + 		/* 192 KiB reserved for ARM Trusted Firmware (BL31) */
 + 		secmon_reserved: secmon@43000000 {
 + 			reg = <0 0x43000000 0 0x30000>;
-diff --git a/target/linux/mediatek/patches-7.3/106-dts-mt7622-disable_btif.patch b/target/linux/mediatek/patches-7.3/106-dts-mt7622-disable_btif.patch
+diff --git a/target/linux/mediatek/patches-7.4/106-dts-mt7622-disable_btif.patch b/target/linux/mediatek/patches-7.4/106-dts-mt7622-disable_btif.patch
 new file mode 100644
-index 0000000..9faf83d
+index 0000000000..9faf83d7ed
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/106-dts-mt7622-disable_btif.patch
++++ b/target/linux/mediatek/patches-7.4/106-dts-mt7622-disable_btif.patch
 @@ -0,0 +1,35 @@
 +From 50416c18dd309fec75b6911221905cd0c0139b25 Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -2359,11 +2307,11 @@ index 0000000..9faf83d
 + &cir {
 + 	pinctrl-names = "default";
 + 	pinctrl-0 = <&irrx_pins>;
-diff --git a/target/linux/mediatek/patches-7.3/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch b/target/linux/mediatek/patches-7.3/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch
+diff --git a/target/linux/mediatek/patches-7.4/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch b/target/linux/mediatek/patches-7.4/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch
 new file mode 100644
-index 0000000..a0e65ee
+index 0000000000..a0e65ee670
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch
++++ b/target/linux/mediatek/patches-7.4/107-ARM-dts-mediatek-mt7623n-remove-mali-reset.patch
 @@ -0,0 +1,25 @@
 +From 28a23b2437f9d6ef4ebe4c8da6e420004beca938 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2390,11 +2338,11 @@ index 0000000..a0e65ee
 + 	};
 + 
 + 	mmsys: syscon@14000000 {
-diff --git a/target/linux/mediatek/patches-7.3/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch b/target/linux/mediatek/patches-7.3/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch
+diff --git a/target/linux/mediatek/patches-7.4/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch b/target/linux/mediatek/patches-7.4/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch
 new file mode 100644
-index 0000000..a794362
+index 0000000000..a794362ca8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch
++++ b/target/linux/mediatek/patches-7.4/108-ARM-dts-mediatek-mt7623-fix-UART-clock-parents.patch
 @@ -0,0 +1,57 @@
 +From fdf44e096c5a99e36120f7b3cc06eb9a1eb94ee5 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2453,11 +2401,11 @@ index 0000000..a794362
 + 		status = "disabled";
 + 	};
 + 
-diff --git a/target/linux/mediatek/patches-7.3/110-dts-fix-bpi2-console.patch b/target/linux/mediatek/patches-7.3/110-dts-fix-bpi2-console.patch
+diff --git a/target/linux/mediatek/patches-7.4/110-dts-fix-bpi2-console.patch b/target/linux/mediatek/patches-7.4/110-dts-fix-bpi2-console.patch
 new file mode 100644
-index 0000000..2b5b806
+index 0000000000..2b5b8069e2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/110-dts-fix-bpi2-console.patch
++++ b/target/linux/mediatek/patches-7.4/110-dts-fix-bpi2-console.patch
 @@ -0,0 +1,20 @@
 +From 25d9df670b850a4e3702e084ff249baa1670ae3f Mon Sep 17 00:00:00 2001
 +From: Mark-MC Lee (李明昌) <Mark-MC.Lee@mediatek.com>
@@ -2479,11 +2427,11 @@ index 0000000..2b5b806
 + 	};
 + 
 + 	connector {
-diff --git a/target/linux/mediatek/patches-7.3/111-dts-fix-bpi64-console.patch b/target/linux/mediatek/patches-7.3/111-dts-fix-bpi64-console.patch
+diff --git a/target/linux/mediatek/patches-7.4/111-dts-fix-bpi64-console.patch b/target/linux/mediatek/patches-7.4/111-dts-fix-bpi64-console.patch
 new file mode 100644
-index 0000000..9d0c2d3
+index 0000000000..9d0c2d33e2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/111-dts-fix-bpi64-console.patch
++++ b/target/linux/mediatek/patches-7.4/111-dts-fix-bpi64-console.patch
 @@ -0,0 +1,21 @@
 +From 25d9df670b850a4e3702e084ff249baa1670ae3f Mon Sep 17 00:00:00 2001
 +From: Mark-MC Lee (李明昌) <Mark-MC.Lee@mediatek.com>
@@ -2506,11 +2454,11 @@ index 0000000..9d0c2d3
 + 	};
 + 
 + 	cpus {
-diff --git a/target/linux/mediatek/patches-7.3/112-dts-fix-bpi64-lan-names.patch b/target/linux/mediatek/patches-7.3/112-dts-fix-bpi64-lan-names.patch
+diff --git a/target/linux/mediatek/patches-7.4/112-dts-fix-bpi64-lan-names.patch b/target/linux/mediatek/patches-7.4/112-dts-fix-bpi64-lan-names.patch
 new file mode 100644
-index 0000000..b94701e
+index 0000000000..b94701eaa6
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/112-dts-fix-bpi64-lan-names.patch
++++ b/target/linux/mediatek/patches-7.4/112-dts-fix-bpi64-lan-names.patch
 @@ -0,0 +1,48 @@
 +From dfa0a38d1f4d5bbac768569e3769ae4438a57e73 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2560,11 +2508,11 @@ index 0000000..b94701e
 + 				};
 + 
 + 				port@5 {
-diff --git a/target/linux/mediatek/patches-7.3/113-dts-fix-bpi64-leds-and-buttons.patch b/target/linux/mediatek/patches-7.3/113-dts-fix-bpi64-leds-and-buttons.patch
+diff --git a/target/linux/mediatek/patches-7.4/113-dts-fix-bpi64-leds-and-buttons.patch b/target/linux/mediatek/patches-7.4/113-dts-fix-bpi64-leds-and-buttons.patch
 new file mode 100644
-index 0000000..722c8ef
+index 0000000000..722c8efbcf
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/113-dts-fix-bpi64-leds-and-buttons.patch
++++ b/target/linux/mediatek/patches-7.4/113-dts-fix-bpi64-leds-and-buttons.patch
 @@ -0,0 +1,61 @@
 +From dfa0a38d1f4d5bbac768569e3769ae4438a57e73 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2627,11 +2575,11 @@ index 0000000..722c8ef
 + 			default-state = "off";
 + 		};
 + 	};
-diff --git a/target/linux/mediatek/patches-7.3/114-dts-bpi64-disable-rtc.patch b/target/linux/mediatek/patches-7.3/114-dts-bpi64-disable-rtc.patch
+diff --git a/target/linux/mediatek/patches-7.4/114-dts-bpi64-disable-rtc.patch b/target/linux/mediatek/patches-7.4/114-dts-bpi64-disable-rtc.patch
 new file mode 100644
-index 0000000..caf969d
+index 0000000000..caf969d648
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/114-dts-bpi64-disable-rtc.patch
++++ b/target/linux/mediatek/patches-7.4/114-dts-bpi64-disable-rtc.patch
 @@ -0,0 +1,24 @@
 +From 8dd0215676a304456d25ff3ac4542c7303831a90 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2657,11 +2605,11 @@ index 0000000..caf969d
 + &sata {
 + 	status = "disabled";
 + };
-diff --git a/target/linux/mediatek/patches-7.3/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch b/target/linux/mediatek/patches-7.3/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch
+diff --git a/target/linux/mediatek/patches-7.4/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch b/target/linux/mediatek/patches-7.4/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch
 new file mode 100644
-index 0000000..3057b99
+index 0000000000..3057b99f9b
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch
++++ b/target/linux/mediatek/patches-7.4/115-Revert-arm64-dts-mediatek-fix-t-phy-unit-name.patch
 @@ -0,0 +1,22 @@
 +From 4c4baed29b168e9bf39545a945a9523ea280cb44 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -2685,11 +2633,11 @@ index 0000000..3057b99
 + 		compatible = "mediatek,mt7622-tphy",
 + 			     "mediatek,generic-tphy-v1";
 + 		#address-cells = <2>;
-diff --git a/target/linux/mediatek/patches-7.3/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch b/target/linux/mediatek/patches-7.3/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch
+diff --git a/target/linux/mediatek/patches-7.4/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch b/target/linux/mediatek/patches-7.4/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch
 new file mode 100644
-index 0000000..4ae72fd
+index 0000000000..4ae72fd70a
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch
++++ b/target/linux/mediatek/patches-7.4/116-arm64-dts-mediatek-mt7622-readd-syscon-to-pciesys-no.patch
 @@ -0,0 +1,33 @@
 +From 98bc223d174c7f544e8f6c4f0caa8fa144f2f4dc Mon Sep 17 00:00:00 2001
 +From: Christian Marangi <ansuelsmth@gmail.com>
@@ -2724,11 +2672,11 @@ index 0000000..4ae72fd
 + 		reg = <0 0x1a100800 0 0x1000>;
 + 		#clock-cells = <1>;
 + 		#reset-cells = <1>;
-diff --git a/target/linux/mediatek/patches-7.3/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch b/target/linux/mediatek/patches-7.3/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch
+diff --git a/target/linux/mediatek/patches-7.4/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch b/target/linux/mediatek/patches-7.4/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch
 new file mode 100644
-index 0000000..fce4529
+index 0000000000..fce45298aa
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch
++++ b/target/linux/mediatek/patches-7.4/119-pinctrl-mediatek-MT7981-some-register-map-fixes.patch
 @@ -0,0 +1,76 @@
 +From 2b4d8df6054acb13cae20889c40102c93df2edd6 Mon Sep 17 00:00:00 2001
 +From: developer <developer@mediatek.com>
@@ -2806,11 +2754,11 @@ index 0000000..fce4529
 + 	PIN_FIELD_BASE(21, 21, 2, 0x30, 0x10, 6, 1),
 + 	PIN_FIELD_BASE(22, 22, 2, 0x30, 0x10, 7, 1),
 + 	PIN_FIELD_BASE(23, 23, 2, 0x30, 0x10, 10, 1),
-diff --git a/target/linux/mediatek/patches-7.3/121-hack-spi-nand-1b-bbm.patch b/target/linux/mediatek/patches-7.3/121-hack-spi-nand-1b-bbm.patch
+diff --git a/target/linux/mediatek/patches-7.4/121-hack-spi-nand-1b-bbm.patch b/target/linux/mediatek/patches-7.4/121-hack-spi-nand-1b-bbm.patch
 new file mode 100644
-index 0000000..f75ae1f
+index 0000000000..f75ae1fca9
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/121-hack-spi-nand-1b-bbm.patch
++++ b/target/linux/mediatek/patches-7.4/121-hack-spi-nand-1b-bbm.patch
 @@ -0,0 +1,31 @@
 +From 2138956bdc3145fac26d2ba8ac966f31d33cd290 Mon Sep 17 00:00:00 2001
 +From: Chuanhong Guo <gch981213@gmail.com>
@@ -2843,11 +2791,11 @@ index 0000000..f75ae1f
 + 		return true;
 + 
 + 	return false;
-diff --git a/target/linux/mediatek/patches-7.3/130-dts-mt7629-add-snand-support.patch b/target/linux/mediatek/patches-7.3/130-dts-mt7629-add-snand-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/130-dts-mt7629-add-snand-support.patch b/target/linux/mediatek/patches-7.4/130-dts-mt7629-add-snand-support.patch
 new file mode 100644
-index 0000000..c7cd525
+index 0000000000..c7cd525a5c
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/130-dts-mt7629-add-snand-support.patch
++++ b/target/linux/mediatek/patches-7.4/130-dts-mt7629-add-snand-support.patch
 @@ -0,0 +1,94 @@
 +From c813fbe806257c574240770ef716fbee19f7dbfa Mon Sep 17 00:00:00 2001
 +From: Xiangsheng Hou <xiangsheng.hou@mediatek.com>
@@ -2943,11 +2891,11 @@ index 0000000..c7cd525
 + &spi {
 + 	pinctrl-names = "default";
 + 	pinctrl-0 = <&spi_pins>;
-diff --git a/target/linux/mediatek/patches-7.3/131-dts-mt7622-add-snand-support.patch b/target/linux/mediatek/patches-7.3/131-dts-mt7622-add-snand-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/131-dts-mt7622-add-snand-support.patch b/target/linux/mediatek/patches-7.4/131-dts-mt7622-add-snand-support.patch
 new file mode 100644
-index 0000000..5293abc
+index 0000000000..5293abc616
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/131-dts-mt7622-add-snand-support.patch
++++ b/target/linux/mediatek/patches-7.4/131-dts-mt7622-add-snand-support.patch
 @@ -0,0 +1,79 @@
 +From d3f058db1cb9b2d43764cd0d84fdc2779f0abacf Mon Sep 17 00:00:00 2001
 +From: John Crispin <john@phrozen.org>
@@ -3028,11 +2976,11 @@ index 0000000..5293abc
 + &spi0 {
 + 	pinctrl-names = "default";
 + 	pinctrl-0 = <&spic0_pins>;
-diff --git a/target/linux/mediatek/patches-7.3/140-dts-fix-wmac-support-for-mt7622-rfb1.patch b/target/linux/mediatek/patches-7.3/140-dts-fix-wmac-support-for-mt7622-rfb1.patch
+diff --git a/target/linux/mediatek/patches-7.4/140-dts-fix-wmac-support-for-mt7622-rfb1.patch b/target/linux/mediatek/patches-7.4/140-dts-fix-wmac-support-for-mt7622-rfb1.patch
 new file mode 100644
-index 0000000..88253e3
+index 0000000000..88253e31bc
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/140-dts-fix-wmac-support-for-mt7622-rfb1.patch
++++ b/target/linux/mediatek/patches-7.4/140-dts-fix-wmac-support-for-mt7622-rfb1.patch
 @@ -0,0 +1,42 @@
 +From c46ccb69d17e584479df849a107423175a143c83 Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -3076,11 +3024,11 @@ index 0000000..88253e3
 ++	nvmem-cell-names = "eeprom";
 + 	status = "okay";
 + };
-diff --git a/target/linux/mediatek/patches-7.3/150-dts-mt7623-eip97-inside-secure-support.patch b/target/linux/mediatek/patches-7.3/150-dts-mt7623-eip97-inside-secure-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/150-dts-mt7623-eip97-inside-secure-support.patch b/target/linux/mediatek/patches-7.4/150-dts-mt7623-eip97-inside-secure-support.patch
 new file mode 100644
-index 0000000..4a9f510
+index 0000000000..4a9f51056f
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/150-dts-mt7623-eip97-inside-secure-support.patch
++++ b/target/linux/mediatek/patches-7.4/150-dts-mt7623-eip97-inside-secure-support.patch
 @@ -0,0 +1,37 @@
 +From 127ad76311079a842578e788a8af364f3910c676 Mon Sep 17 00:00:00 2001
 +From: John Crispin <john@phrozen.org>
@@ -3119,11 +3067,11 @@ index 0000000..4a9f510
 + 	};
 + 
 + 	bdpsys: syscon@1c000000 {
-diff --git a/target/linux/mediatek/patches-7.3/160-dts-mt7623-bpi-r2-earlycon.patch b/target/linux/mediatek/patches-7.3/160-dts-mt7623-bpi-r2-earlycon.patch
+diff --git a/target/linux/mediatek/patches-7.4/160-dts-mt7623-bpi-r2-earlycon.patch b/target/linux/mediatek/patches-7.4/160-dts-mt7623-bpi-r2-earlycon.patch
 new file mode 100644
-index 0000000..85a8bb9
+index 0000000000..85a8bb9cf3
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/160-dts-mt7623-bpi-r2-earlycon.patch
++++ b/target/linux/mediatek/patches-7.4/160-dts-mt7623-bpi-r2-earlycon.patch
 @@ -0,0 +1,22 @@
 +From 25d9df670b850a4e3702e084ff249baa1670ae3f Mon Sep 17 00:00:00 2001
 +From: Mark-MC Lee (李明昌) <Mark-MC.Lee@mediatek.com>
@@ -3147,11 +3095,11 @@ index 0000000..85a8bb9
 + 	};
 + 
 + 	connector {
-diff --git a/target/linux/mediatek/patches-7.3/161-dts-mt7623-bpi-r2-mmc-device-order.patch b/target/linux/mediatek/patches-7.3/161-dts-mt7623-bpi-r2-mmc-device-order.patch
+diff --git a/target/linux/mediatek/patches-7.4/161-dts-mt7623-bpi-r2-mmc-device-order.patch b/target/linux/mediatek/patches-7.4/161-dts-mt7623-bpi-r2-mmc-device-order.patch
 new file mode 100644
-index 0000000..eb9ba49
+index 0000000000..eb9ba49a5a
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/161-dts-mt7623-bpi-r2-mmc-device-order.patch
++++ b/target/linux/mediatek/patches-7.4/161-dts-mt7623-bpi-r2-mmc-device-order.patch
 @@ -0,0 +1,22 @@
 +From 25d9df670b850a4e3702e084ff249baa1670ae3f Mon Sep 17 00:00:00 2001
 +From: Mark-MC Lee (李明昌) <Mark-MC.Lee@mediatek.com>
@@ -3175,11 +3123,11 @@ index 0000000..eb9ba49
 + 	};
 + 
 + 	chosen {
-diff --git a/target/linux/mediatek/patches-7.3/162-dts-mt7623-bpi-r2-led-aliases.patch b/target/linux/mediatek/patches-7.3/162-dts-mt7623-bpi-r2-led-aliases.patch
+diff --git a/target/linux/mediatek/patches-7.4/162-dts-mt7623-bpi-r2-led-aliases.patch b/target/linux/mediatek/patches-7.4/162-dts-mt7623-bpi-r2-led-aliases.patch
 new file mode 100644
-index 0000000..11cb722
+index 0000000000..11cb722151
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/162-dts-mt7623-bpi-r2-led-aliases.patch
++++ b/target/linux/mediatek/patches-7.4/162-dts-mt7623-bpi-r2-led-aliases.patch
 @@ -0,0 +1,38 @@
 +From 21c7a8593d86175c0764d23e77bb019fd9617f53 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -3219,11 +3167,11 @@ index 0000000..11cb722
 + 			label = "bpi-r2:pio:green";
 + 			gpios = <&pio 241 GPIO_ACTIVE_LOW>;
 + 			default-state = "off";
-diff --git a/target/linux/mediatek/patches-7.3/163-dts-mt7623-bpi-r2-ethernet-alias.patch b/target/linux/mediatek/patches-7.3/163-dts-mt7623-bpi-r2-ethernet-alias.patch
+diff --git a/target/linux/mediatek/patches-7.4/163-dts-mt7623-bpi-r2-ethernet-alias.patch b/target/linux/mediatek/patches-7.4/163-dts-mt7623-bpi-r2-ethernet-alias.patch
 new file mode 100644
-index 0000000..455f3b0
+index 0000000000..455f3b0a8d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/163-dts-mt7623-bpi-r2-ethernet-alias.patch
++++ b/target/linux/mediatek/patches-7.4/163-dts-mt7623-bpi-r2-ethernet-alias.patch
 @@ -0,0 +1,20 @@
 +From 25d9df670b850a4e3702e084ff249baa1670ae3f Mon Sep 17 00:00:00 2001
 +From: Mark-MC Lee (李明昌) <Mark-MC.Lee@mediatek.com>
@@ -3245,11 +3193,11 @@ index 0000000..455f3b0
 + 		mmc0 = &mmc0;
 + 		mmc1 = &mmc1;
 + 		led-boot = &led_system_green;
-diff --git a/target/linux/mediatek/patches-7.3/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch b/target/linux/mediatek/patches-7.3/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch
+diff --git a/target/linux/mediatek/patches-7.4/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch b/target/linux/mediatek/patches-7.4/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch
 new file mode 100644
-index 0000000..91ef678
+index 0000000000..91ef678674
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch
++++ b/target/linux/mediatek/patches-7.4/164-dts-mt7623-bpi-r2-rootdisk-for-fitblk.patch
 @@ -0,0 +1,66 @@
 +From 6368ed1ae5b628898b33273c8950f7b7575e4414 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -3317,11 +3265,11 @@ index 0000000..91ef678
 + };
 + 
 + &mt6323keys {
-diff --git a/target/linux/mediatek/patches-7.3/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch b/target/linux/mediatek/patches-7.3/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch b/target/linux/mediatek/patches-7.4/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch
 new file mode 100644
-index 0000000..0d8d486
+index 0000000000..0d8d486104
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch
++++ b/target/linux/mediatek/patches-7.4/173-dts-mt7988a-Add-built-in-ethernet-phy-firmware-node.patch
 @@ -0,0 +1,27 @@
 +From 6cf55d4520eb4ef3ed2cc3726a765a89b0071d8b Mon Sep 17 00:00:00 2001
 +From: Sky Huang <skylake.huang@mediatek.com>
@@ -3350,11 +3298,11 @@ index 0000000..0d8d486
 + 		ssusb0: usb@11190000 {
 + 			compatible = "mediatek,mt7988-xhci", "mediatek,mtk-xhci";
 + 			reg = <0 0x11190000 0 0x2e00>,
-diff --git a/target/linux/mediatek/patches-7.3/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch b/target/linux/mediatek/patches-7.3/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch
+diff --git a/target/linux/mediatek/patches-7.4/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch b/target/linux/mediatek/patches-7.4/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch
 new file mode 100644
-index 0000000..e253ceb
+index 0000000000..e253ceb7eb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch
++++ b/target/linux/mediatek/patches-7.4/184-arm64-dts-mediatek-mt7988a-bpi-r4-configure-switch-phys-and-leds.patch
 @@ -0,0 +1,113 @@
 +From patchwork Sun May 11 14:26:54 2025
 +Content-Type: text/plain; charset="utf-8"
@@ -3469,11 +3417,11 @@ index 0000000..e253ceb
 + &i2c0 {
 + 	pinctrl-names = "default";
 + 	pinctrl-0 = <&i2c0_pins>;
-diff --git a/target/linux/mediatek/patches-7.3/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch b/target/linux/mediatek/patches-7.3/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch
+diff --git a/target/linux/mediatek/patches-7.4/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch b/target/linux/mediatek/patches-7.4/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch
 new file mode 100644
-index 0000000..4a9437f
+index 0000000000..4a9437ff5d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch
++++ b/target/linux/mediatek/patches-7.4/185-arm64-dts-mt7988a-add-serial1-and-serial2-aliases.patch
 @@ -0,0 +1,33 @@
 +From 109a9c8409f85d777f8ffa3fe145498a1fec0f1e Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -3508,11 +3456,11 @@ index 0000000..4a9437f
 + 			compatible = "mediatek,mt7988-uart", "mediatek,mt6577-uart";
 + 			reg = <0 0x11000200 0 0x100>;
 + 			interrupts = <GIC_SPI 125 IRQ_TYPE_LEVEL_HIGH>;
-diff --git a/target/linux/mediatek/patches-7.3/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch b/target/linux/mediatek/patches-7.3/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch
+diff --git a/target/linux/mediatek/patches-7.4/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch b/target/linux/mediatek/patches-7.4/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch
 new file mode 100644
-index 0000000..9e89a19
+index 0000000000..9e89a192d1
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch
++++ b/target/linux/mediatek/patches-7.4/187-arm64-dts-mediatek-fix-mt7981-spim-clock.patch
 @@ -0,0 +1,53 @@
 +From 0c74ae06ed6b6c9627712a74ecee4e61bbd4092d Mon Sep 17 00:00:00 2001
 +From: developer <developer@mediatek.com>
@@ -3567,11 +3515,11 @@ index 0000000..9e89a19
 + 			clock-names = "parent-clk", "sel-clk", "spi-clk", "hclk";
 + 			#address-cells = <1>;
 + 			#size-cells = <0>;
-diff --git a/target/linux/mediatek/patches-7.3/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch b/target/linux/mediatek/patches-7.3/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch
+diff --git a/target/linux/mediatek/patches-7.4/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch b/target/linux/mediatek/patches-7.4/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch
 new file mode 100644
-index 0000000..0d2619c
+index 0000000000..0d2619c27c
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch
++++ b/target/linux/mediatek/patches-7.4/188-arm64-dts-mediatek-add-MT7988A-reference-board-devic.patch
 @@ -0,0 +1,1293 @@
 +From bb72bb160130c35fa4b7dedd0f881085f0af1313 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -4866,11 +4814,11 @@ index 0000000..0d2619c
 ++&xsphy {
 ++	status = "okay";
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch b/target/linux/mediatek/patches-7.3/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch
+diff --git a/target/linux/mediatek/patches-7.4/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch b/target/linux/mediatek/patches-7.4/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch
 new file mode 100644
-index 0000000..bf68231
+index 0000000000..bf6823147e
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch
++++ b/target/linux/mediatek/patches-7.4/190-arm64-dts-mediatek-mt7622-fix-GICv2-range.patch
 @@ -0,0 +1,106 @@
 +From patchwork Tue Apr 26 19:51:36 2022
 +Content-Type: text/plain; charset="utf-8"
@@ -4978,11 +4926,11 @@ index 0000000..bf68231
 + 		      <0 0x10340000 0 0x2000>,
 + 		      <0 0x10360000 0 0x2000>;
 + 	};
-diff --git a/target/linux/mediatek/patches-7.3/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch b/target/linux/mediatek/patches-7.3/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch
+diff --git a/target/linux/mediatek/patches-7.4/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch b/target/linux/mediatek/patches-7.4/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch
 new file mode 100644
-index 0000000..8d9b6fe
+index 0000000000..8d9b6fe924
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch
++++ b/target/linux/mediatek/patches-7.4/192-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-fit-partitions.patch
 @@ -0,0 +1,109 @@
 +From: Frank Wunderlich <frank-w@public-files.de>
 +Date: Tue, 27 Jan 2026 00:00:00 +0200
@@ -5093,11 +5041,11 @@ index 0000000..8d9b6fe
 + 		};
 + 	};
 + };
-diff --git a/target/linux/mediatek/patches-7.3/193-dts-mt7623-thermal_zone_fix.patch b/target/linux/mediatek/patches-7.3/193-dts-mt7623-thermal_zone_fix.patch
+diff --git a/target/linux/mediatek/patches-7.4/193-dts-mt7623-thermal_zone_fix.patch b/target/linux/mediatek/patches-7.4/193-dts-mt7623-thermal_zone_fix.patch
 new file mode 100644
-index 0000000..da9ba5f
+index 0000000000..da9ba5f305
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/193-dts-mt7623-thermal_zone_fix.patch
++++ b/target/linux/mediatek/patches-7.4/193-dts-mt7623-thermal_zone_fix.patch
 @@ -0,0 +1,48 @@
 +From 824d56e753a588fcfd650db1822e34a02a48bb77 Mon Sep 17 00:00:00 2001
 +From: Bruno Umuarama <anonimou_eu@hotmail.com>
@@ -5147,11 +5095,11 @@ index 0000000..da9ba5f
 + 						hysteresis = <2000>;
 + 						type = "active";
 + 					};
-diff --git a/target/linux/mediatek/patches-7.3/194-dts-mt7986a-add-ramoops.patch b/target/linux/mediatek/patches-7.3/194-dts-mt7986a-add-ramoops.patch
+diff --git a/target/linux/mediatek/patches-7.4/194-dts-mt7986a-add-ramoops.patch b/target/linux/mediatek/patches-7.4/194-dts-mt7986a-add-ramoops.patch
 new file mode 100644
-index 0000000..680c90a
+index 0000000000..680c90a0f2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/194-dts-mt7986a-add-ramoops.patch
++++ b/target/linux/mediatek/patches-7.4/194-dts-mt7986a-add-ramoops.patch
 @@ -0,0 +1,27 @@
 +From e1adb1fa39dd5ef97280ad1b2bb9e8ff4c43674f Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -5180,11 +5128,11 @@ index 0000000..680c90a
 + 		/* 192 KiB reserved for ARM Trusted Firmware (BL31) */
 + 		secmon_reserved: secmon@43000000 {
 + 			reg = <0 0x43000000 0 0x30000>;
-diff --git a/target/linux/mediatek/patches-7.3/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch b/target/linux/mediatek/patches-7.3/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch
+diff --git a/target/linux/mediatek/patches-7.4/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch b/target/linux/mediatek/patches-7.4/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch
 new file mode 100644
-index 0000000..5a41ff6
+index 0000000000..5a41ff6a6d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch
++++ b/target/linux/mediatek/patches-7.4/195-dts-mt7986a-bpi-r3-leds-port-names-and-wifi-eeprom.patch
 @@ -0,0 +1,208 @@
 +From 7a0ec001ff79b12beefb8f3773820bfedebbb340 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -5394,11 +5342,11 @@ index 0000000..5a41ff6
 + 			};
 + 		};
 + 	};
-diff --git a/target/linux/mediatek/patches-7.3/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch b/target/linux/mediatek/patches-7.3/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch
+diff --git a/target/linux/mediatek/patches-7.4/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch b/target/linux/mediatek/patches-7.4/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch
 new file mode 100644
-index 0000000..f2d1967
+index 0000000000..f2d1967934
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch
++++ b/target/linux/mediatek/patches-7.4/196-dts-mt7986a-bpi-r3-use-all-ubi-nand-layout.patch
 @@ -0,0 +1,127 @@
 +From 61137a88952e125c574aa35209fd581591d8796a Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -5527,11 +5475,11 @@ index 0000000..f2d1967
 ++&{/chosen} {
 ++	rootdisk-sd = <&sd_rootdisk>;
 + };
-diff --git a/target/linux/mediatek/patches-7.3/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch b/target/linux/mediatek/patches-7.3/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch
+diff --git a/target/linux/mediatek/patches-7.4/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch b/target/linux/mediatek/patches-7.4/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch
 new file mode 100644
-index 0000000..8cef5ba
+index 0000000000..8cef5ba442
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch
++++ b/target/linux/mediatek/patches-7.4/199-arm64-dts-mediatek-mt7986-increase-ATF-reserved-memo.patch
 @@ -0,0 +1,29 @@
 +From 236317dd4e55512933dcdaec3d0b4a0824f5e5bd Mon Sep 17 00:00:00 2001
 +From: Shiji Yang <yangshiji66@outlook.com>
@@ -5562,11 +5510,11 @@ index 0000000..8cef5ba
 + 			no-map;
 + 		};
 + 
-diff --git a/target/linux/mediatek/patches-7.3/200-phy-phy-mtk-tphy-Add-hifsys-support.patch b/target/linux/mediatek/patches-7.3/200-phy-phy-mtk-tphy-Add-hifsys-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/200-phy-phy-mtk-tphy-Add-hifsys-support.patch b/target/linux/mediatek/patches-7.4/200-phy-phy-mtk-tphy-Add-hifsys-support.patch
 new file mode 100644
-index 0000000..a4cd189
+index 0000000000..a4cd1895cb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/200-phy-phy-mtk-tphy-Add-hifsys-support.patch
++++ b/target/linux/mediatek/patches-7.4/200-phy-phy-mtk-tphy-Add-hifsys-support.patch
 @@ -0,0 +1,66 @@
 +From 28f9a5e2a3f5441ab5594669ed82da11e32277a9 Mon Sep 17 00:00:00 2001
 +From: Kristian Evensen <kristian.evensen@gmail.com>
@@ -5634,11 +5582,11 @@ index 0000000..a4cd189
 + 	port = 0;
 + 	for_each_child_of_node_scoped(np, child_np) {
 + 		struct mtk_phy_instance *instance;
-diff --git a/target/linux/mediatek/patches-7.3/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch b/target/linux/mediatek/patches-7.3/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch
+diff --git a/target/linux/mediatek/patches-7.4/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch b/target/linux/mediatek/patches-7.4/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch
 new file mode 100644
-index 0000000..1777c72
+index 0000000000..50f2b19410
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch
++++ b/target/linux/mediatek/patches-7.4/210-PM-devfreq-mtk-cci-use-devres-for-resource-managemen.patch
 @@ -0,0 +1,241 @@
 +From b61fcc3c7f95734e14741d8787fc9eb69b8437d4 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -5812,7 +5760,7 @@ index 0000000..1777c72
 ++		return ret;
 + 	}
 + 
-+ 	passive_data = devm_kzalloc(dev, sizeof(*passive_data), GFP_KERNEL);
++ 	passive_data = devm_kzalloc_obj(dev, *passive_data);
 +-	if (!passive_data) {
 +-		ret = -ENOMEM;
 +-		goto out_remove_opp_table;
@@ -5881,11 +5829,11 @@ index 0000000..1777c72
 + }
 + 
 + static const struct mtk_ccifreq_platform_data mt8183_platform_data = {
-diff --git a/target/linux/mediatek/patches-7.3/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch b/target/linux/mediatek/patches-7.3/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch
+diff --git a/target/linux/mediatek/patches-7.4/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch b/target/linux/mediatek/patches-7.4/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch
 new file mode 100644
-index 0000000..d18e226
+index 0000000000..4f0c46d128
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch
++++ b/target/linux/mediatek/patches-7.4/211-PM-devfreq-mtk-cci-check-cpufreq-availability-early.patch
 @@ -0,0 +1,53 @@
 +From b19968e432fe2ebe3af4bc9190923edb70b6aeee Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -5937,14 +5885,14 @@ index 0000000..d18e226
 ++		return -EPROBE_DEFER;
 ++	cpufreq_cpu_put(policy);
 ++
-+ 	drv = devm_kzalloc(dev, sizeof(*drv), GFP_KERNEL);
++ 	drv = devm_kzalloc_obj(dev, *drv);
 + 	if (!drv)
 + 		return -ENOMEM;
-diff --git a/target/linux/mediatek/patches-7.3/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch b/target/linux/mediatek/patches-7.3/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch
+diff --git a/target/linux/mediatek/patches-7.4/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch b/target/linux/mediatek/patches-7.4/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch
 new file mode 100644
-index 0000000..413b157
+index 0000000000..413b157ef2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch
++++ b/target/linux/mediatek/patches-7.4/255-clk-mediatek-mt7988-infracfg-SPI0-clocks-are-not-critical.patch
 @@ -0,0 +1,65 @@
 +From patchwork Fri Nov  1 03:19:39 2024
 +Content-Type: text/plain; charset="utf-8"
@@ -6011,11 +5959,11 @@ index 0000000..413b157
 + 	GATE_INFRA2(CLK_INFRA_66M_SPI1_HCK, "infra_hf_66m_spi1_hck", "sysaxi_sel", 16),
 + 	GATE_INFRA2(CLK_INFRA_66M_SPI2_HCK, "infra_hf_66m_spi2_hck", "sysaxi_sel", 17),
 + 	GATE_INFRA2(CLK_INFRA_66M_FLASHIF_AXI, "infra_hf_66m_flashif_axi", "sysaxi_sel", 18),
-diff --git a/target/linux/mediatek/patches-7.3/330-snand-mtk-bmt-support.patch b/target/linux/mediatek/patches-7.3/330-snand-mtk-bmt-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/330-snand-mtk-bmt-support.patch b/target/linux/mediatek/patches-7.4/330-snand-mtk-bmt-support.patch
 new file mode 100644
-index 0000000..7574439
+index 0000000000..75744396fb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/330-snand-mtk-bmt-support.patch
++++ b/target/linux/mediatek/patches-7.4/330-snand-mtk-bmt-support.patch
 @@ -0,0 +1,46 @@
 +From 68d5efaa10cf0689521fe05e386e3a1e11d8cb29 Mon Sep 17 00:00:00 2001
 +From: Chuanhong Guo <gch981213@gmail.com>
@@ -6063,11 +6011,11 @@ index 0000000..7574439
 + 	spinand_cleanup(spinand);
 + 
 + 	return 0;
-diff --git a/target/linux/mediatek/patches-7.3/331-mt7622-rfb1-enable-bmt.patch b/target/linux/mediatek/patches-7.3/331-mt7622-rfb1-enable-bmt.patch
+diff --git a/target/linux/mediatek/patches-7.4/331-mt7622-rfb1-enable-bmt.patch b/target/linux/mediatek/patches-7.4/331-mt7622-rfb1-enable-bmt.patch
 new file mode 100644
-index 0000000..d1bc35f
+index 0000000000..d1bc35f1f2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/331-mt7622-rfb1-enable-bmt.patch
++++ b/target/linux/mediatek/patches-7.4/331-mt7622-rfb1-enable-bmt.patch
 @@ -0,0 +1,17 @@
 +From f9a28d216d65b55e1139e2c73d016c5e77d7fe0b Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -6086,11 +6034,11 @@ index 0000000..d1bc35f
 + 
 + 		partitions {
 + 			compatible = "fixed-partitions";
-diff --git a/target/linux/mediatek/patches-7.3/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch b/target/linux/mediatek/patches-7.3/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch
+diff --git a/target/linux/mediatek/patches-7.4/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch b/target/linux/mediatek/patches-7.4/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch
 new file mode 100644
-index 0000000..7cb49ee
+index 0000000000..7cb49eead4
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch
++++ b/target/linux/mediatek/patches-7.4/350-21-cpufreq-mediatek-Add-support-for-MT7988.patch
 @@ -0,0 +1,45 @@
 +From patchwork Fri Apr 19 16:59:07 2024
 +Content-Type: text/plain; charset="utf-8"
@@ -6137,11 +6085,11 @@ index 0000000..7cb49ee
 + 	{ .compatible = "mediatek,mt8167", .data = &mt8516_platform_data },
 + 	{ .compatible = "mediatek,mt817x", .data = &mt2701_platform_data },
 + 	{ .compatible = "mediatek,mt8173", .data = &mt2701_platform_data },
-diff --git a/target/linux/mediatek/patches-7.3/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch b/target/linux/mediatek/patches-7.3/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch
+diff --git a/target/linux/mediatek/patches-7.4/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch b/target/linux/mediatek/patches-7.4/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch
 new file mode 100644
-index 0000000..1cb43bf
+index 0000000000..1cb43bfc6c
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch
++++ b/target/linux/mediatek/patches-7.4/360-pinctrl-add-pinctrl-driver-for-mt7987-from-sdk.patch
 @@ -0,0 +1,716 @@
 +From b93d8bb7ac7fbb86e16eb3f3d3300d3eb9bf28bf Mon Sep 17 00:00:00 2001
 +From: Frank Wunderlich <frank-w@public-files.de>
@@ -6859,11 +6807,11 @@ index 0000000..1cb43bf
 ++	return platform_driver_register(&mt7987_pinctrl_driver);
 ++}
 ++arch_initcall(mt7987_pinctrl_init);
-diff --git a/target/linux/mediatek/patches-7.3/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch b/target/linux/mediatek/patches-7.3/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch
+diff --git a/target/linux/mediatek/patches-7.4/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch b/target/linux/mediatek/patches-7.4/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch
 new file mode 100644
-index 0000000..318ebe9
+index 0000000000..318ebe9954
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch
++++ b/target/linux/mediatek/patches-7.4/361-clk-mediatek-add-clock-driver-for-mt7987-from-sdk.patch
 @@ -0,0 +1,1161 @@
 +From a20f5db46e87c60dac43c67a03e1b48e57d1349a Mon Sep 17 00:00:00 2001
 +From: Frank Wunderlich <frank-w@public-files.de>
@@ -8026,11 +7974,11 @@ index 0000000..318ebe9
 ++#define MT7987_INFRA_RST1_THERM_CTRL_SWRST	1
 ++
 ++#endif  /* _DT_BINDINGS_RESET_CONTROLLER_MT7987 */
-diff --git a/target/linux/mediatek/patches-7.3/400-crypto-add-eip97-inside-secure-support.patch b/target/linux/mediatek/patches-7.3/400-crypto-add-eip97-inside-secure-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/400-crypto-add-eip97-inside-secure-support.patch b/target/linux/mediatek/patches-7.4/400-crypto-add-eip97-inside-secure-support.patch
 new file mode 100644
-index 0000000..5727f5e
+index 0000000000..5727f5ecec
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/400-crypto-add-eip97-inside-secure-support.patch
++++ b/target/linux/mediatek/patches-7.4/400-crypto-add-eip97-inside-secure-support.patch
 @@ -0,0 +1,39 @@
 +From 127ad76311079a842578e788a8af364f3910c676 Mon Sep 17 00:00:00 2001
 +From: John Crispin <john@phrozen.org>
@@ -8071,11 +8019,11 @@ index 0000000..5727f5e
 + #define EIP197_MST_CTRL_BYTE_SWAP		BIT(24)
 + #define EIP197_MST_CTRL_NO_BYTE_SWAP		BIT(25)
 + #define EIP197_MST_CTRL_BYTE_SWAP_BITS          GENMASK(25, 24)
-diff --git a/target/linux/mediatek/patches-7.3/401-crypto-fix-eip97-cache-incoherent.patch b/target/linux/mediatek/patches-7.3/401-crypto-fix-eip97-cache-incoherent.patch
+diff --git a/target/linux/mediatek/patches-7.4/401-crypto-fix-eip97-cache-incoherent.patch b/target/linux/mediatek/patches-7.4/401-crypto-fix-eip97-cache-incoherent.patch
 new file mode 100644
-index 0000000..eb15990
+index 0000000000..eb15990d09
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/401-crypto-fix-eip97-cache-incoherent.patch
++++ b/target/linux/mediatek/patches-7.4/401-crypto-fix-eip97-cache-incoherent.patch
 @@ -0,0 +1,38 @@
 +From 4841ac042e00df7e29d305eb92f68994ebc739fd Mon Sep 17 00:00:00 2001
 +From: John Crispin <john@phrozen.org>
@@ -8115,11 +8063,11 @@ index 0000000..eb15990
 + 	u64 processed;
 + 
 + 	u8 cache[HASH_CACHE_SIZE] __aligned(sizeof(u32));
-diff --git a/target/linux/mediatek/patches-7.3/410-bt-mtk-serial-fix.patch b/target/linux/mediatek/patches-7.3/410-bt-mtk-serial-fix.patch
+diff --git a/target/linux/mediatek/patches-7.4/410-bt-mtk-serial-fix.patch b/target/linux/mediatek/patches-7.4/410-bt-mtk-serial-fix.patch
 new file mode 100644
-index 0000000..621092f
+index 0000000000..621092f0a8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/410-bt-mtk-serial-fix.patch
++++ b/target/linux/mediatek/patches-7.4/410-bt-mtk-serial-fix.patch
 @@ -0,0 +1,45 @@
 +From 66458c49aa14ebc9ba2e4f9b6a323b8ff122807b Mon Sep 17 00:00:00 2001
 +From: John Crispin <john@phrozen.org>
@@ -8166,11 +8114,11 @@ index 0000000..621092f
 + 	/*
 + 	 * Ok, we're now changing the port state. Do it with interrupts disabled.
 + 	 *
-diff --git a/target/linux/mediatek/patches-7.3/411-mtd-spinand-fix-support-for-FORESEE.patch b/target/linux/mediatek/patches-7.3/411-mtd-spinand-fix-support-for-FORESEE.patch
+diff --git a/target/linux/mediatek/patches-7.4/411-mtd-spinand-fix-support-for-FORESEE.patch b/target/linux/mediatek/patches-7.4/411-mtd-spinand-fix-support-for-FORESEE.patch
 new file mode 100644
-index 0000000..f5f5dc5
+index 0000000000..f5f5dc5569
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/411-mtd-spinand-fix-support-for-FORESEE.patch
++++ b/target/linux/mediatek/patches-7.4/411-mtd-spinand-fix-support-for-FORESEE.patch
 @@ -0,0 +1,32 @@
 +From edc7cb910433e05eac61b13d94163f1e07fa6af4 Mon Sep 17 00:00:00 2001
 +From: Dim Fish <dimfish@gmail.com>
@@ -8204,11 +8152,11 @@ index 0000000..f5f5dc5
 + 
 + static int f35sqa002g_ooblayout_ecc(struct mtd_info *mtd, int section,
 + 				    struct mtd_oob_region *region)
-diff --git a/target/linux/mediatek/patches-7.3/412-mtd-spinand-dosilicon-support-new-devices.patch b/target/linux/mediatek/patches-7.3/412-mtd-spinand-dosilicon-support-new-devices.patch
+diff --git a/target/linux/mediatek/patches-7.4/412-mtd-spinand-dosilicon-support-new-devices.patch b/target/linux/mediatek/patches-7.4/412-mtd-spinand-dosilicon-support-new-devices.patch
 new file mode 100644
-index 0000000..c811bd3
+index 0000000000..c811bd3073
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/412-mtd-spinand-dosilicon-support-new-devices.patch
++++ b/target/linux/mediatek/patches-7.4/412-mtd-spinand-dosilicon-support-new-devices.patch
 @@ -0,0 +1,108 @@
 +From 23f42ea9c4cb22c9e5efd233acb7aa4ee916ed07 Mon Sep 17 00:00:00 2001
 +From: Jon Lin <jon.lin@rock-chips.com>
@@ -8318,11 +8266,11 @@ index 0000000..c811bd3
 + 	SPINAND_INFO("DS35M1GA",
 + 		SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x21),
 + 		NAND_MEMORG(1, 2048, 64, 64, 1024, 20, 1, 1, 1),
-diff --git a/target/linux/mediatek/patches-7.3/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch b/target/linux/mediatek/patches-7.3/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch
+diff --git a/target/linux/mediatek/patches-7.4/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch b/target/linux/mediatek/patches-7.4/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch
 new file mode 100644
-index 0000000..b292a4f
+index 0000000000..b292a4f477
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch
++++ b/target/linux/mediatek/patches-7.4/431-drivers-spi-mt65xx-Move-chip_config-to-driver-s-priv.patch
 @@ -0,0 +1,131 @@
 +From bfa7cf42e610d820b935b4805aa80484d591cb1f Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8455,11 +8403,11 @@ index 0000000..b292a4f
 +-	u32 tick_delay;
 +-};
 +-#endif
-diff --git a/target/linux/mediatek/patches-7.3/432-drivers-spi-Add-support-for-dynamic-calibration.patch b/target/linux/mediatek/patches-7.3/432-drivers-spi-Add-support-for-dynamic-calibration.patch
+diff --git a/target/linux/mediatek/patches-7.4/432-drivers-spi-Add-support-for-dynamic-calibration.patch b/target/linux/mediatek/patches-7.4/432-drivers-spi-Add-support-for-dynamic-calibration.patch
 new file mode 100644
-index 0000000..11d4632
+index 0000000000..11d46326fb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/432-drivers-spi-Add-support-for-dynamic-calibration.patch
++++ b/target/linux/mediatek/patches-7.4/432-drivers-spi-Add-support-for-dynamic-calibration.patch
 @@ -0,0 +1,239 @@
 +From aaff78437f09d4b86da84ce5983fb7c5be0538d2 Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8700,11 +8648,11 @@ index 0000000..11d4632
 + /*
 +  * If you're hotplugging an adapter with devices (parport, USB, etc)
 +  * use spi_new_device() to describe each device.  You can also call
-diff --git a/target/linux/mediatek/patches-7.3/433-drivers-spi-mem-Add-spi-calibration-hook.patch b/target/linux/mediatek/patches-7.3/433-drivers-spi-mem-Add-spi-calibration-hook.patch
+diff --git a/target/linux/mediatek/patches-7.4/433-drivers-spi-mem-Add-spi-calibration-hook.patch b/target/linux/mediatek/patches-7.4/433-drivers-spi-mem-Add-spi-calibration-hook.patch
 new file mode 100644
-index 0000000..465fa55
+index 0000000000..465fa557b8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/433-drivers-spi-mem-Add-spi-calibration-hook.patch
++++ b/target/linux/mediatek/patches-7.4/433-drivers-spi-mem-Add-spi-calibration-hook.patch
 @@ -0,0 +1,41 @@
 +From fa0aaf2a0532053b925f6fbb9c8d0e516370fb68 Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8747,11 +8695,11 @@ index 0000000..465fa55
 + const char *spi_mem_get_name(struct spi_mem *mem);
 + 
 + struct spi_mem_dirmap_desc *
-diff --git a/target/linux/mediatek/patches-7.3/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch b/target/linux/mediatek/patches-7.3/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch
+diff --git a/target/linux/mediatek/patches-7.4/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch b/target/linux/mediatek/patches-7.4/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch
 new file mode 100644
-index 0000000..cff216e
+index 0000000000..cff216ef9d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch
++++ b/target/linux/mediatek/patches-7.4/434-drivers-spi-mt65xx-Add-controller-s-calibration-para.patch
 @@ -0,0 +1,43 @@
 +From 655dfc90d438a8e223317f197b888a92de3df3a1 Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8796,11 +8744,11 @@ index 0000000..cff216e
 + 
 + 	mdata = spi_controller_get_devdata(host);
 + 
-diff --git a/target/linux/mediatek/patches-7.3/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch b/target/linux/mediatek/patches-7.3/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch
+diff --git a/target/linux/mediatek/patches-7.4/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch b/target/linux/mediatek/patches-7.4/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch
 new file mode 100644
-index 0000000..8a6e2d4
+index 0000000000..8a6e2d4b15
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch
++++ b/target/linux/mediatek/patches-7.4/435-drivers-mtd-spinand-Add-calibration-support-for-spin.patch
 @@ -0,0 +1,81 @@
 +From eef758fee8d25f56086eaaf7df1edb19929ced1a Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8883,11 +8831,11 @@ index 0000000..8a6e2d4
 + 	ret = spinand_detect(spinand);
 + 	if (ret)
 + 		goto err_free_bufs;
-diff --git a/target/linux/mediatek/patches-7.3/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch b/target/linux/mediatek/patches-7.3/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch
+diff --git a/target/linux/mediatek/patches-7.4/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch b/target/linux/mediatek/patches-7.4/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch
 new file mode 100644
-index 0000000..4b71590
+index 0000000000..4b71590d70
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch
++++ b/target/linux/mediatek/patches-7.4/436-drivers-mtd-spi-nor-Add-calibration-support-for-spi-.patch
 @@ -0,0 +1,57 @@
 +From 7ec7de94c87654e6cc3f8f604b2f65c003f3e5dc Mon Sep 17 00:00:00 2001
 +From: "SkyLake.Huang" <skylake.huang@mediatek.com>
@@ -8946,11 +8894,11 @@ index 0000000..4b71590
 + 	info = spi_nor_get_flash_info(nor, name);
 + 	if (IS_ERR(info))
 + 		return PTR_ERR(info);
-diff --git a/target/linux/mediatek/patches-7.3/450-nvmem-add-layout-for-Adtran-devices.patch b/target/linux/mediatek/patches-7.3/450-nvmem-add-layout-for-Adtran-devices.patch
+diff --git a/target/linux/mediatek/patches-7.4/450-nvmem-add-layout-for-Adtran-devices.patch b/target/linux/mediatek/patches-7.4/450-nvmem-add-layout-for-Adtran-devices.patch
 new file mode 100644
-index 0000000..dce7400
+index 0000000000..dce74001fc
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/450-nvmem-add-layout-for-Adtran-devices.patch
++++ b/target/linux/mediatek/patches-7.4/450-nvmem-add-layout-for-Adtran-devices.patch
 @@ -0,0 +1,193 @@
 +From c22bc82183c2dea64919f975473ec518738baa3e Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -9145,11 +9093,11 @@ index 0000000..dce7400
 ++MODULE_LICENSE("GPL");
 ++MODULE_AUTHOR("Daniel Golle <daniel@makrotopia.org>");
 ++MODULE_DESCRIPTION("NVMEM layout driver for Adtran mfginfo");
-diff --git a/target/linux/mediatek/patches-7.3/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch b/target/linux/mediatek/patches-7.3/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch b/target/linux/mediatek/patches-7.4/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch
 new file mode 100644
-index 0000000..764fe76
+index 0000000000..764fe763e1
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch
++++ b/target/linux/mediatek/patches-7.4/602-arm64-dts-mediatek-add-mt7622-pcie-slot-node.patch
 @@ -0,0 +1,39 @@
 +From ade563ba84496406243b3699a27b3de7e08399e7 Mon Sep 17 00:00:00 2001
 +From: Felix Fietkau <nbd@nbd.name>
@@ -9190,11 +9138,11 @@ index 0000000..764fe76
 + 	};
 + 
 + 	sata: sata@1a200000 {
-diff --git a/target/linux/mediatek/patches-7.3/610-pcie-mediatek-fix-clearing-interrupt-status.patch b/target/linux/mediatek/patches-7.3/610-pcie-mediatek-fix-clearing-interrupt-status.patch
+diff --git a/target/linux/mediatek/patches-7.4/610-pcie-mediatek-fix-clearing-interrupt-status.patch b/target/linux/mediatek/patches-7.4/610-pcie-mediatek-fix-clearing-interrupt-status.patch
 new file mode 100644
-index 0000000..daf1ca7
+index 0000000000..daf1ca78a1
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/610-pcie-mediatek-fix-clearing-interrupt-status.patch
++++ b/target/linux/mediatek/patches-7.4/610-pcie-mediatek-fix-clearing-interrupt-status.patch
 @@ -0,0 +1,23 @@
 +From: Felix Fietkau <nbd@nbd.name>
 +Date: Fri, 4 Sep 2020 18:33:27 +0200
@@ -9219,11 +9167,11 @@ index 0000000..daf1ca7
 + 		}
 + 	}
 + 
-diff --git a/target/linux/mediatek/patches-7.3/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch b/target/linux/mediatek/patches-7.3/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch
+diff --git a/target/linux/mediatek/patches-7.4/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch b/target/linux/mediatek/patches-7.4/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch
 new file mode 100644
-index 0000000..09b0d8e
+index 0000000000..09b0d8e57b
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch
++++ b/target/linux/mediatek/patches-7.4/710-pci-pcie-mediatek-add-support-for-coherent-DMA.patch
 @@ -0,0 +1,91 @@
 +From: Felix Fietkau <nbd@nbd.name>
 +Date: Fri, 4 Sep 2020 18:42:42 +0200
@@ -9316,11 +9264,11 @@ index 0000000..09b0d8e
 + 	slot = of_get_pci_domain_nr(dev->of_node);
 + 	if (slot < 0) {
 + 		for_each_available_child_of_node_scoped(node, child) {
-diff --git a/target/linux/mediatek/patches-7.3/721-dts-mt7622-mediatek-fix-300mhz.patch b/target/linux/mediatek/patches-7.3/721-dts-mt7622-mediatek-fix-300mhz.patch
+diff --git a/target/linux/mediatek/patches-7.4/721-dts-mt7622-mediatek-fix-300mhz.patch b/target/linux/mediatek/patches-7.4/721-dts-mt7622-mediatek-fix-300mhz.patch
 new file mode 100644
-index 0000000..f9a5fdb
+index 0000000000..f9a5fdbd0d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/721-dts-mt7622-mediatek-fix-300mhz.patch
++++ b/target/linux/mediatek/patches-7.4/721-dts-mt7622-mediatek-fix-300mhz.patch
 @@ -0,0 +1,27 @@
 +From: Jip de Beer <gpk6x3591g0l@opayq.com>
 +Date: Sun, 9 Jan 2022 13:14:04 +0100
@@ -9349,11 +9297,11 @@ index 0000000..f9a5fdb
 + 			opp-microvolt = <950000>;
 + 		};
 + 
-diff --git a/target/linux/mediatek/patches-7.3/722-remove-300MHz-to-prevent-freeze.patch b/target/linux/mediatek/patches-7.3/722-remove-300MHz-to-prevent-freeze.patch
+diff --git a/target/linux/mediatek/patches-7.4/722-remove-300MHz-to-prevent-freeze.patch b/target/linux/mediatek/patches-7.4/722-remove-300MHz-to-prevent-freeze.patch
 new file mode 100644
-index 0000000..003e8b6
+index 0000000000..003e8b6aaa
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/722-remove-300MHz-to-prevent-freeze.patch
++++ b/target/linux/mediatek/patches-7.4/722-remove-300MHz-to-prevent-freeze.patch
 @@ -0,0 +1,42 @@
 +From d0d6b8e1833c587d0c50cac4f6324aa93b0bc8fc Mon Sep 17 00:00:00 2001
 +From: John Audia <therealgraysky@proton.me>
@@ -9397,11 +9345,11 @@ index 0000000..003e8b6
 + 		opp-437500000 {
 + 			opp-hz = /bits/ 64 <437500000>;
 + 			opp-microvolt = <1000000>;
-diff --git a/target/linux/mediatek/patches-7.3/740-net-pcs-mtk_lynxi-add-mt7987-support.patch b/target/linux/mediatek/patches-7.3/740-net-pcs-mtk_lynxi-add-mt7987-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/740-net-pcs-mtk_lynxi-add-mt7987-support.patch b/target/linux/mediatek/patches-7.4/740-net-pcs-mtk_lynxi-add-mt7987-support.patch
 new file mode 100644
-index 0000000..58b0ef7
+index 0000000000..58b0ef7f63
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/740-net-pcs-mtk_lynxi-add-mt7987-support.patch
++++ b/target/linux/mediatek/patches-7.4/740-net-pcs-mtk_lynxi-add-mt7987-support.patch
 @@ -0,0 +1,36 @@
 +From 6e9ec5ade644eeb136c6b827d72fac80bf2c3817 Mon Sep 17 00:00:00 2001
 +From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
@@ -9439,11 +9387,11 @@ index 0000000..58b0ef7
 + 	{ .compatible = "mediatek,mt7988-sgmii", .data = (void *)MTK_NETSYS_V3_AMA_RGC3 },
 + 	{ /* sentinel */ },
 + };
-diff --git a/target/linux/mediatek/patches-7.3/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch b/target/linux/mediatek/patches-7.3/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch
+diff --git a/target/linux/mediatek/patches-7.4/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch b/target/linux/mediatek/patches-7.4/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch
 new file mode 100644
-index 0000000..c0a914e
+index 0000000000..c0a914efa2
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch
++++ b/target/linux/mediatek/patches-7.4/741-net-pcs-mtk-lynxi-add-phya-tx-rx-clock-path.patch
 @@ -0,0 +1,104 @@
 +From be193994deca7cc3ca6ddedc6efd06182b032f21 Mon Sep 17 00:00:00 2001
 +From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
@@ -9549,11 +9497,11 @@ index 0000000..c0a914e
 + 	mpcs->fwnode = fwnode_handle_get(fwnode);
 + 	INIT_DELAYED_WORK(&mpcs->link_poll, mtk_pcs_lynxi_link_poll);
 + 
-diff --git a/target/linux/mediatek/patches-7.3/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch b/target/linux/mediatek/patches-7.3/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch b/target/linux/mediatek/patches-7.4/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch
 new file mode 100644
-index 0000000..7eb02f5
+index 0000000000..7eb02f565b
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch
++++ b/target/linux/mediatek/patches-7.4/750-net-ethernet-mtk_eth_soc-add-mt7987-support.patch
 @@ -0,0 +1,328 @@
 +From 56973433cbea9f91f5f7eddebbc361ffc2bd6156 Mon Sep 17 00:00:00 2001
 +From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
@@ -9883,11 +9831,11 @@ index 0000000..7eb02f5
 + #define MT7988_CAPS  (MTK_36BIT_DMA | MTK_GDM1_ESW | MTK_GMAC1_SGMII | \
 + 		      MTK_GMAC2_2P5GPHY | MTK_GMAC2_SGMII | MTK_GMAC2_USXGMII | \
 + 		      MTK_GMAC3_SGMII | MTK_GMAC3_USXGMII | \
-diff --git a/target/linux/mediatek/patches-7.3/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch b/target/linux/mediatek/patches-7.3/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch
+diff --git a/target/linux/mediatek/patches-7.4/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch b/target/linux/mediatek/patches-7.4/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch
 new file mode 100644
-index 0000000..22c8bc3
+index 0000000000..22c8bc3efa
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch
++++ b/target/linux/mediatek/patches-7.4/751-net-ethernet-mtk_eth_soc-revise-hardware-configuration-for-mt7987.patch
 @@ -0,0 +1,79 @@
 +From 5ef0b04d30efff8f171e30bfbe876c00e3b9036a Mon Sep 17 00:00:00 2001
 +From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
@@ -9968,12 +9916,12 @@ index 0000000..22c8bc3
 + 
 + 		/* PSE GDM3 MIB counter has incorrect hw default values,
 + 		 * so the driver ought to read clear the values beforehand
-diff --git a/target/linux/mediatek/patches-7.3/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch b/target/linux/mediatek/patches-7.3/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch
+diff --git a/target/linux/mediatek/patches-7.4/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch b/target/linux/mediatek/patches-7.4/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch
 new file mode 100644
-index 0000000..5492432
+index 0000000000..6cceb877fe
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch
-@@ -0,0 +1,446 @@
++++ b/target/linux/mediatek/patches-7.4/752-net-phy-mtk-2p5ge-add-support-for-mt7987.patch
+@@ -0,0 +1,445 @@
 +From d62fc50ff42223df2bd82c1ea0f1786ea26d3f08 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
 +Date: Sun, 5 Oct 2025 03:39:52 +0100
@@ -9986,6 +9934,7 @@ index 0000000..5492432
 +
 +Signed-off-by: Daniel Golle <daniel@makrotopia.org>
 +---
++diff --git a/drivers/net/phy/mediatek/mtk-2p5ge.c b/drivers/net/phy/mediatek/mtk-2p5ge.c
 +--- a/drivers/net/phy/mediatek/mtk-2p5ge.c
 ++++ b/drivers/net/phy/mediatek/mtk-2p5ge.c
 +@@ -9,17 +9,76 @@
@@ -10325,7 +10274,7 @@ index 0000000..5492432
 + {
 + 	struct device *dev = &phydev->mdio.dev;
 + 	void __iomem *mcu_csr_base, *pmb_addr;
-+@@ -326,7 +629,15 @@ static int mt798x_2p5ge_phy_probe(struct
++@@ -326,7 +629,15 @@ static int mt798x_2p5ge_phy_probe(struct phy_device *phydev)
 + 	struct pinctrl *pinctrl;
 + 	int ret;
 + 
@@ -10341,7 +10290,7 @@ index 0000000..5492432
 + 	case MTK_2P5GPHY_ID_MT7988:
 + 		/* This built-in 2.5GbE hardware only sets MDIO_DEVS_PMAPMD.
 + 		 * Set the rest by this driver since PCS/AN/VEND1/VEND2 MDIO
-+@@ -341,15 +652,36 @@ static int mt798x_2p5ge_phy_probe(struct
++@@ -341,15 +652,36 @@ static int mt798x_2p5ge_phy_probe(struct phy_device *phydev)
 + 		return -EINVAL;
 + 	}
 + 
@@ -10381,12 +10330,11 @@ index 0000000..5492432
 + 	phy_clear_bits_mmd(phydev, MDIO_MMD_VEND2, MTK_PHY_LED0_BLINK_CTRL,
 + 			   MTK_2P5GPHY_LED_TX_BLINK_SET |
 + 			   MTK_2P5GPHY_LED_RX_BLINK_SET);
-+@@ -365,12 +697,6 @@ static int mt798x_2p5ge_phy_probe(struct
++@@ -365,17 +697,31 @@ static int mt798x_2p5ge_phy_probe(struct phy_device *phydev)
 + 	if (IS_ERR(pinctrl))
 + 		dev_err(&phydev->mdio.dev, "Fail to set LED pins!\n");
 + 
-+-	priv = devm_kzalloc(&phydev->mdio.dev, sizeof(struct mtk_socphy_priv),
-+-			    GFP_KERNEL);
++-	priv = devm_kzalloc_obj(&phydev->mdio.dev, struct mtk_socphy_priv);
 +-	if (!priv)
 +-		return -ENOMEM;
 +-	phydev->priv = priv;
@@ -10394,10 +10342,10 @@ index 0000000..5492432
 + 	mtk_phy_leds_state_init(phydev);
 + 
 + 	return 0;
-+@@ -378,6 +704,25 @@ static int mt798x_2p5ge_phy_probe(struct
++ }
 + 
 + static struct phy_driver mtk_2p5gephy_driver[] = {
-+ 	{
+++	{
 ++		PHY_ID_MATCH_MODEL(MTK_2P5GPHY_ID_MT7987),
 ++		.name = "MediaTek MT7987 2.5GbE PHY",
 ++		.probe = mt798x_2p5ge_phy_probe,
@@ -10416,15 +10364,14 @@ index 0000000..5492432
 ++		.led_hw_control_get = mt798x_2p5ge_phy_led_hw_control_get,
 ++		.led_hw_control_set = mt798x_2p5ge_phy_led_hw_control_set,
 ++	},
-++	{
++ 	{
 + 		PHY_ID_MATCH_MODEL(MTK_2P5GPHY_ID_MT7988),
 + 		.name = "MediaTek MT7988 2.5GbE PHY",
-+ 		.probe = mt798x_2p5ge_phy_probe,
-diff --git a/target/linux/mediatek/patches-7.3/755-Input-add-driver-for-Hynitron-CST3530.patch b/target/linux/mediatek/patches-7.3/755-Input-add-driver-for-Hynitron-CST3530.patch
+diff --git a/target/linux/mediatek/patches-7.4/755-Input-add-driver-for-Hynitron-CST3530.patch b/target/linux/mediatek/patches-7.4/755-Input-add-driver-for-Hynitron-CST3530.patch
 new file mode 100644
-index 0000000..348e234
+index 0000000000..348e23432a
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/755-Input-add-driver-for-Hynitron-CST3530.patch
++++ b/target/linux/mediatek/patches-7.4/755-Input-add-driver-for-Hynitron-CST3530.patch
 @@ -0,0 +1,280 @@
 +From: John Crispin <john@phrozen.org>
 +Subject: [PATCH] Input: add driver for Hynitron CST3530
@@ -10706,11 +10653,11 @@ index 0000000..348e234
 ++MODULE_AUTHOR("John Crispin <john@phrozen.org>");
 ++MODULE_DESCRIPTION("Hynitron CST3530 touchscreen driver");
 ++MODULE_LICENSE("GPL");
-diff --git a/target/linux/mediatek/patches-7.3/805-net-phy-as21xxx-discard-stale-C45-read-response.patch b/target/linux/mediatek/patches-7.3/805-net-phy-as21xxx-discard-stale-C45-read-response.patch
+diff --git a/target/linux/mediatek/patches-7.4/805-net-phy-as21xxx-discard-stale-C45-read-response.patch b/target/linux/mediatek/patches-7.4/805-net-phy-as21xxx-discard-stale-C45-read-response.patch
 new file mode 100644
-index 0000000..2ef1d55
+index 0000000000..2ef1d55783
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/805-net-phy-as21xxx-discard-stale-C45-read-response.patch
++++ b/target/linux/mediatek/patches-7.4/805-net-phy-as21xxx-discard-stale-C45-read-response.patch
 @@ -0,0 +1,38 @@
 +From: Pietro Ameruoso <p.ameruoso@live.it>
 +Date: Mon, 17 Aug 2026 08:30:00 +0000
@@ -10750,11 +10697,11 @@ index 0000000..2ef1d55
 + 	__mdiobus_write(bus, 0x0, MII_BMSR, 0x1);
 + 
 + 	return val;
-diff --git a/target/linux/mediatek/patches-7.3/821-add-pwm-feature-for-mt7987.patch b/target/linux/mediatek/patches-7.3/821-add-pwm-feature-for-mt7987.patch
+diff --git a/target/linux/mediatek/patches-7.4/821-add-pwm-feature-for-mt7987.patch b/target/linux/mediatek/patches-7.4/821-add-pwm-feature-for-mt7987.patch
 new file mode 100644
-index 0000000..834a015
+index 0000000000..834a01559d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/821-add-pwm-feature-for-mt7987.patch
++++ b/target/linux/mediatek/patches-7.4/821-add-pwm-feature-for-mt7987.patch
 @@ -0,0 +1,33 @@
 +From 7f4532a2bffdb0aebcabc2a672c4b97670e002a5 Mon Sep 17 00:00:00 2001
 +From: Sam Shih <sam.shih@mediatek.com>
@@ -10789,11 +10736,11 @@ index 0000000..834a015
 + 	{ .compatible = "mediatek,mt7988-pwm", .data = &mt7988_pwm_data },
 + 	{ .compatible = "mediatek,mt8183-pwm", .data = &mt8183_pwm_data },
 + 	{ .compatible = "mediatek,mt8365-pwm", .data = &mt8365_pwm_data },
-diff --git a/target/linux/mediatek/patches-7.3/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch b/target/linux/mediatek/patches-7.3/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch
+diff --git a/target/linux/mediatek/patches-7.4/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch b/target/linux/mediatek/patches-7.4/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch
 new file mode 100644
-index 0000000..5109c8a
+index 0000000000..5109c8a715
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch
++++ b/target/linux/mediatek/patches-7.4/840-cpufreq-add-support-to-adjust-cpu-volt-by-efuse-cali.patch
 @@ -0,0 +1,106 @@
 +From fbb1d181782f990c0ac5f39d4aa9eda5c39cb442 Mon Sep 17 00:00:00 2001
 +From: Sam Shih <sam.shih@mediatek.com>
@@ -10901,11 +10848,11 @@ index 0000000..5109c8a
 + 	ret = dev_pm_opp_init_cpufreq_table(info->cpu_dev, &freq_table);
 + 	if (ret) {
 + 		dev_err(info->cpu_dev,
-diff --git a/target/linux/mediatek/patches-7.3/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch b/target/linux/mediatek/patches-7.3/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch
+diff --git a/target/linux/mediatek/patches-7.4/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch b/target/linux/mediatek/patches-7.4/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch
 new file mode 100644
-index 0000000..b952a14
+index 0000000000..b952a14cb8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch
++++ b/target/linux/mediatek/patches-7.4/841-arm64-dts-mt7988a-add-cpufreq-calibration-efuse-cell.patch
 @@ -0,0 +1,20 @@
 +From: Imran <invisible789@users.noreply.github.com>
 +Subject: [PATCH] arm64: dts: mt7988a: add cpufreq calibration efuse cell
@@ -10927,11 +10874,11 @@ index 0000000..b952a14
 + 			lvts_calibration: calib@918 {
 + 				reg = <0x918 0x28>;
 + 			};
-diff --git a/target/linux/mediatek/patches-7.3/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch b/target/linux/mediatek/patches-7.3/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch
+diff --git a/target/linux/mediatek/patches-7.4/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch b/target/linux/mediatek/patches-7.4/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch
 new file mode 100644
-index 0000000..1dc4ab6
+index 0000000000..1dc4ab62e4
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch
++++ b/target/linux/mediatek/patches-7.4/841-cpufreq-add-cpu-volt-correction-support-for-mt7988.patch
 @@ -0,0 +1,45 @@
 +From 2595e31220f8e515714a71deb781e3fdf8c483ef Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -10978,11 +10925,11 @@ index 0000000..1dc4ab6
 + };
 + 
 + static const struct mtk_cpufreq_platform_data mt8183_platform_data = {
-diff --git a/target/linux/mediatek/patches-7.3/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch b/target/linux/mediatek/patches-7.3/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch
+diff --git a/target/linux/mediatek/patches-7.4/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch b/target/linux/mediatek/patches-7.4/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch
 new file mode 100644
-index 0000000..5656a75
+index 0000000000..5656a752c8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch
++++ b/target/linux/mediatek/patches-7.4/842-mediatek-enable-using-efuse-cali-data-for-mt7988-cpu-volt.patch
 @@ -0,0 +1,48 @@
 +From c776eb44070d009375559d8c6eb8790edfe129a9 Mon Sep 17 00:00:00 2001
 +From: Sam Shih <sam.shih@mediatek.com>
@@ -11032,11 +10979,11 @@ index 0000000..5656a75
 + 			mediatek,cci = <&cci>;
 + 		};
 + 
-diff --git a/target/linux/mediatek/patches-7.3/843-cpufreq-add-support-to-fix-voltage-cpu.patch b/target/linux/mediatek/patches-7.3/843-cpufreq-add-support-to-fix-voltage-cpu.patch
+diff --git a/target/linux/mediatek/patches-7.4/843-cpufreq-add-support-to-fix-voltage-cpu.patch b/target/linux/mediatek/patches-7.4/843-cpufreq-add-support-to-fix-voltage-cpu.patch
 new file mode 100644
-index 0000000..8185cda
+index 0000000000..8185cdaf3a
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/843-cpufreq-add-support-to-fix-voltage-cpu.patch
++++ b/target/linux/mediatek/patches-7.4/843-cpufreq-add-support-to-fix-voltage-cpu.patch
 @@ -0,0 +1,33 @@
 +From 2595e31220f8e515714a71deb781e3fdf8c483ef Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -11071,11 +11018,11 @@ index 0000000..8185cda
 + 	if (info->need_voltage_tracking)
 + 		ret = mtk_cpufreq_voltage_tracking(info, vproc);
 + 	else
-diff --git a/target/linux/mediatek/patches-7.3/844-cpufreq-mediatek-Add-support-for-MT7987.patch b/target/linux/mediatek/patches-7.3/844-cpufreq-mediatek-Add-support-for-MT7987.patch
+diff --git a/target/linux/mediatek/patches-7.4/844-cpufreq-mediatek-Add-support-for-MT7987.patch b/target/linux/mediatek/patches-7.4/844-cpufreq-mediatek-Add-support-for-MT7987.patch
 new file mode 100644
-index 0000000..3bfb577
+index 0000000000..3bfb57748b
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/844-cpufreq-mediatek-Add-support-for-MT7987.patch
++++ b/target/linux/mediatek/patches-7.4/844-cpufreq-mediatek-Add-support-for-MT7987.patch
 @@ -0,0 +1,34 @@
 +From 2595e31220f8e515714a71deb781e3fdf8c483ef Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -11111,11 +11058,11 @@ index 0000000..3bfb577
 + 	{ .compatible = "mediatek,mt7988a", .data = &mt7988_platform_data },
 + 	{ .compatible = "mediatek,mt7988d", .data = &mt7988_platform_data },
 + 	{ .compatible = "mediatek,mt8167", .data = &mt8516_platform_data },
-diff --git a/target/linux/mediatek/patches-7.3/862-arm64-dts-mt7986-add-afe.patch b/target/linux/mediatek/patches-7.3/862-arm64-dts-mt7986-add-afe.patch
+diff --git a/target/linux/mediatek/patches-7.4/862-arm64-dts-mt7986-add-afe.patch b/target/linux/mediatek/patches-7.4/862-arm64-dts-mt7986-add-afe.patch
 new file mode 100644
-index 0000000..1b768f6
+index 0000000000..1b768f652c
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/862-arm64-dts-mt7986-add-afe.patch
++++ b/target/linux/mediatek/patches-7.4/862-arm64-dts-mt7986-add-afe.patch
 @@ -0,0 +1,41 @@
 +From 1c09b694a1e9378931085e77d834a4d9786a5356 Mon Sep 17 00:00:00 2001
 +From: Maso Huang <maso.huang@mediatek.com>
@@ -11158,11 +11105,11 @@ index 0000000..1b768f6
 + 		pwm: pwm@10048000 {
 + 			compatible = "mediatek,mt7986-pwm";
 + 			reg = <0 0x10048000 0 0x1000>;
-diff --git a/target/linux/mediatek/patches-7.3/863-arm64-dts-mt7986-add-sound-wm8960.patch b/target/linux/mediatek/patches-7.3/863-arm64-dts-mt7986-add-sound-wm8960.patch
+diff --git a/target/linux/mediatek/patches-7.4/863-arm64-dts-mt7986-add-sound-wm8960.patch b/target/linux/mediatek/patches-7.4/863-arm64-dts-mt7986-add-sound-wm8960.patch
 new file mode 100644
-index 0000000..860c922
+index 0000000000..860c9222c9
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/863-arm64-dts-mt7986-add-sound-wm8960.patch
++++ b/target/linux/mediatek/patches-7.4/863-arm64-dts-mt7986-add-sound-wm8960.patch
 @@ -0,0 +1,62 @@
 +From 1c09b694a1e9378931085e77d834a4d9786a5356 Mon Sep 17 00:00:00 2001
 +From: Maso Huang <maso.huang@mediatek.com>
@@ -11226,11 +11173,11 @@ index 0000000..860c922
 ++	};
 ++};
 ++
-diff --git a/target/linux/mediatek/patches-7.3/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch b/target/linux/mediatek/patches-7.3/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch
+diff --git a/target/linux/mediatek/patches-7.4/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch b/target/linux/mediatek/patches-7.4/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch
 new file mode 100644
-index 0000000..e1d7d3e
+index 0000000000..e1d7d3ee78
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch
++++ b/target/linux/mediatek/patches-7.4/870-iommu-mediatek-v1-add-.of_xlate-and-defer-arm_iommu_.patch
 @@ -0,0 +1,148 @@
 +From e258b2fa7990bc8dac6f9dcbd5848ccf9dc9de1a Mon Sep 17 00:00:00 2001
 +Message-ID: <e258b2fa7990bc8dac6f9dcbd5848ccf9dc9de1a.1776123006.git.daniel@makrotopia.org>
@@ -11380,11 +11327,11 @@ index 0000000..e1d7d3e
 + 	.owner          = THIS_MODULE,
 + 	.default_domain_ops = &(const struct iommu_domain_ops) {
 + 		.attach_dev	= mtk_iommu_v1_attach_device,
-diff --git a/target/linux/mediatek/patches-7.3/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch b/target/linux/mediatek/patches-7.3/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch
+diff --git a/target/linux/mediatek/patches-7.4/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch b/target/linux/mediatek/patches-7.4/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch
 new file mode 100644
-index 0000000..5a483b7
+index 0000000000..5a483b7862
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch
++++ b/target/linux/mediatek/patches-7.4/900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch
 @@ -0,0 +1,78 @@
 +From b40f707f71d4e1fee9b2c20d62e235c5aba5533b Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -11464,85 +11411,11 @@ index 0000000..5a483b7
 ++		};
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/901-arm-add-cmdline-override.patch b/target/linux/mediatek/patches-7.3/901-arm-add-cmdline-override.patch
+diff --git a/target/linux/mediatek/patches-7.4/910-dts-mt7622-bpi-r64-wifi-eeprom.patch b/target/linux/mediatek/patches-7.4/910-dts-mt7622-bpi-r64-wifi-eeprom.patch
 new file mode 100644
-index 0000000..ceda5b7
+index 0000000000..0e6eb3eac3
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/901-arm-add-cmdline-override.patch
-@@ -0,0 +1,68 @@
-+From c27279dc26a26b8ad054882d4c5f86a85526fd16 Mon Sep 17 00:00:00 2001
-+From: Yoonji Park <koreapyj@dcmys.kr>
-+Date: Mon, 6 Jun 2022 07:44:48 +0000
-+Subject: [PATCH] arm: arm64: of: add CMDLINE_OVERRIDE to support chosen/bootargs-override
-+
-+Add a CONFIG_CMDLINE_OVERRIDE Kconfig option for both ARM and ARM64 and
-+handle the corresponding "bootargs-override" property in
-+early_init_dt_scan_chosen(). When the property is present in the DT
-+chosen node its value fully replaces the kernel command line, which is
-+useful on devices where the bootloader sets bootargs that cannot be
-+edited.
-+
-+Signed-off-by: Yoonji Park <koreapyj@dcmys.kr>
-+---
-+--- a/arch/arm/Kconfig
-++++ b/arch/arm/Kconfig
-+@@ -1490,6 +1490,14 @@ config ARM_ATAG_DTB_COMPAT_CMDLINE_EXTEN
-+ 
-+ endchoice
-+ 
-++config CMDLINE_OVERRIDE
-++	bool "Use alternative cmdline from device tree"
-++	help
-++	  Some bootloaders may have uneditable bootargs. While CMDLINE_FORCE can
-++	  be used, this is not a good option for kernels that are shared across
-++	  devices. This setting enables using "chosen/bootargs-override" as the
-++	  cmdline if it exists in the device tree.
-++
-+ config CMDLINE
-+ 	string "Default kernel command string"
-+ 	default ""
-+--- a/drivers/of/fdt.c
-++++ b/drivers/of/fdt.c
-+@@ -1120,6 +1120,17 @@ int __init early_init_dt_scan_chosen(cha
-+ 	if (p != NULL && l > 0)
-+ 		strlcat(cmdline, p, COMMAND_LINE_SIZE);
-+ 
-++    /* CONFIG_CMDLINE_OVERRIDE is used to fallback to a different
-++     * device tree option of chosen/bootargs-override. This is
-++     * helpful on boards where u-boot sets bootargs, and is unable
-++     * to be modified.
-++     */
-++#ifdef CONFIG_CMDLINE_OVERRIDE
-++	p = of_get_flat_dt_prop(node, "bootargs-override", &l);
-++	if (p != NULL && l > 0)
-++		strscpy(cmdline, p, min(l, COMMAND_LINE_SIZE));
-++#endif
-++
-+ handle_cmdline:
-+ 	/*
-+ 	 * CONFIG_CMDLINE is meant to be a default in case nothing else
-+--- a/arch/arm64/Kconfig
-++++ b/arch/arm64/Kconfig
-+@@ -2469,6 +2469,14 @@ config CMDLINE_FORCE
-+ 
-+ endchoice
-+ 
-++config CMDLINE_OVERRIDE
-++	bool "Use alternative cmdline from device tree"
-++	help
-++	  Some bootloaders may have uneditable bootargs. While CMDLINE_FORCE can
-++	  be used, this is not a good option for kernels that are shared across
-++	  devices. This setting enables using "chosen/bootargs-override" as the
-++	  cmdline if it exists in the device tree.
-++
-+ config EFI_STUB
-+ 	bool
-+ 
-diff --git a/target/linux/mediatek/patches-7.3/910-dts-mt7622-bpi-r64-wifi-eeprom.patch b/target/linux/mediatek/patches-7.3/910-dts-mt7622-bpi-r64-wifi-eeprom.patch
-new file mode 100644
-index 0000000..0e6eb3e
---- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/910-dts-mt7622-bpi-r64-wifi-eeprom.patch
++++ b/target/linux/mediatek/patches-7.4/910-dts-mt7622-bpi-r64-wifi-eeprom.patch
 @@ -0,0 +1,45 @@
 +From 3a93704a63cf018187411108d241c35ec83992c0 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -11589,11 +11462,11 @@ index 0000000..0e6eb3e
 ++
 + 	status = "okay";
 + };
-diff --git a/target/linux/mediatek/patches-7.3/911-dts-mt7622-bpi-r64-add-rootdisk.patch b/target/linux/mediatek/patches-7.3/911-dts-mt7622-bpi-r64-add-rootdisk.patch
+diff --git a/target/linux/mediatek/patches-7.4/911-dts-mt7622-bpi-r64-add-rootdisk.patch b/target/linux/mediatek/patches-7.4/911-dts-mt7622-bpi-r64-add-rootdisk.patch
 new file mode 100644
-index 0000000..c6c5045
+index 0000000000..c6c50454cb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/911-dts-mt7622-bpi-r64-add-rootdisk.patch
++++ b/target/linux/mediatek/patches-7.4/911-dts-mt7622-bpi-r64-add-rootdisk.patch
 @@ -0,0 +1,119 @@
 +From 208f6c1232901835708eb4ace44ae17628fc12f5 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -11714,11 +11587,11 @@ index 0000000..c6c5045
 + 			};
 + 		};
 + 	};
-diff --git a/target/linux/mediatek/patches-7.3/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch b/target/linux/mediatek/patches-7.3/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch
+diff --git a/target/linux/mediatek/patches-7.4/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch b/target/linux/mediatek/patches-7.4/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch
 new file mode 100644
-index 0000000..7523033
+index 0000000000..752303394f
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch
++++ b/target/linux/mediatek/patches-7.4/912-dts-mt7988a-bpi-r4-be14-wifi-eeprom.patch
 @@ -0,0 +1,314 @@
 +From 561e3cf678970ae29a719e559943d260a9ba18bb Mon Sep 17 00:00:00 2001
 +From: Daniel Pawlik <pawlik.dan@gmail.com>
@@ -12034,11 +11907,11 @@ index 0000000..7523033
 ++		};
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/930-spi-mt65xx-enable-sel-clk.patch b/target/linux/mediatek/patches-7.3/930-spi-mt65xx-enable-sel-clk.patch
+diff --git a/target/linux/mediatek/patches-7.4/930-spi-mt65xx-enable-sel-clk.patch b/target/linux/mediatek/patches-7.4/930-spi-mt65xx-enable-sel-clk.patch
 new file mode 100644
-index 0000000..c809f87
+index 0000000000..c809f87ebd
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/930-spi-mt65xx-enable-sel-clk.patch
++++ b/target/linux/mediatek/patches-7.4/930-spi-mt65xx-enable-sel-clk.patch
 @@ -0,0 +1,30 @@
 +From 335c1e7cfdfd477a1106ca05c96ff8949ecd953f Mon Sep 17 00:00:00 2001
 +From: Furong Xu <xfr@outlook.com>
@@ -12070,11 +11943,11 @@ index 0000000..c809f87
 + 		clk_disable_unprepare(mdata->spi_hclk);
 + 		return dev_err_probe(dev, ret, "failed to enable spi_clk\n");
 + 	}
-diff --git a/target/linux/mediatek/patches-7.3/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch b/target/linux/mediatek/patches-7.3/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch
+diff --git a/target/linux/mediatek/patches-7.4/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch b/target/linux/mediatek/patches-7.4/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch
 new file mode 100644
-index 0000000..67eb486
+index 0000000000..67eb486e27
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch
++++ b/target/linux/mediatek/patches-7.4/940-net-ethernet-mtk_wed-rename-mtk_wed_get_memory_regio.patch
 @@ -0,0 +1,38 @@
 +From 3cf212c4ce6cd72c09bc47f35f539ba0afd4d106 Mon Sep 17 00:00:00 2001
 +Message-Id: <3cf212c4ce6cd72c09bc47f35f539ba0afd4d106.1678716918.git.lorenzo@kernel.org>
@@ -12114,11 +11987,11 @@ index 0000000..67eb486
 + 		if (ret)
 + 			return ret;
 + 	}
-diff --git a/target/linux/mediatek/patches-7.3/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.3/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.4/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch
 new file mode 100644
-index 0000000..fa768d0
+index 0000000000..fa768d031d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch
++++ b/target/linux/mediatek/patches-7.4/941-arm64-dts-mt7986-move-cpuboot-in-a-dedicated-node.patch
 @@ -0,0 +1,66 @@
 +From 247e566e3459481f1fa98733534bfed767e18b42 Mon Sep 17 00:00:00 2001
 +Message-Id: <247e566e3459481f1fa98733534bfed767e18b42.1678620342.git.lorenzo@kernel.org>
@@ -12186,11 +12059,11 @@ index 0000000..fa768d0
 + 		wifi: wifi@18000000 {
 + 			compatible = "mediatek,mt7986-wmac";
 + 			reg = <0 0x18000000 0 0x1000000>,
-diff --git a/target/linux/mediatek/patches-7.3/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch b/target/linux/mediatek/patches-7.3/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch
+diff --git a/target/linux/mediatek/patches-7.4/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch b/target/linux/mediatek/patches-7.4/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch
 new file mode 100644
-index 0000000..a60c135
+index 0000000000..a60c135c62
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch
++++ b/target/linux/mediatek/patches-7.4/942-net-ethernet-mtk_wed-move-cpuboot-in-a-dedicated-dts.patch
 @@ -0,0 +1,102 @@
 +From f292d1bf83ec160bef2532b58aa08f5b71041923 Mon Sep 17 00:00:00 2001
 +Message-Id: <f292d1bf83ec160bef2532b58aa08f5b71041923.1678716918.git.lorenzo@kernel.org>
@@ -12294,11 +12167,11 @@ index 0000000..a60c135
 + 	struct mtk_wed_wo_queue q_tx;
 + 	struct mtk_wed_wo_queue q_rx;
 + 
-diff --git a/target/linux/mediatek/patches-7.3/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch b/target/linux/mediatek/patches-7.3/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch b/target/linux/mediatek/patches-7.4/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch
 new file mode 100644
-index 0000000..1c61649
+index 0000000000..1c616491bc
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch
++++ b/target/linux/mediatek/patches-7.4/943-net-ethernet-mtk_wed-move-ilm-a-dedicated-dts-node.patch
 @@ -0,0 +1,80 @@
 +From f3565e6c2276411275e707a5442d3f69cc111273 Mon Sep 17 00:00:00 2001
 +Message-Id: <f3565e6c2276411275e707a5442d3f69cc111273.1678718888.git.lorenzo@kernel.org>
@@ -12380,11 +12253,11 @@ index 0000000..1c61649
 + 		ret = mtk_wed_get_reserved_memory_region(wo->hw, mem_region[i].name,
 + 							 &mem_region[i]);
 + 		if (ret)
-diff --git a/target/linux/mediatek/patches-7.3/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch b/target/linux/mediatek/patches-7.3/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch b/target/linux/mediatek/patches-7.4/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch
 new file mode 100644
-index 0000000..2ab09ec
+index 0000000000..2ab09eccb1
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch
++++ b/target/linux/mediatek/patches-7.4/944-net-ethernet-mtk_wed-move-dlm-a-dedicated-dts-node.patch
 @@ -0,0 +1,56 @@
 +From b74ba226be2c45091b93bd49192bdd6d2178729e Mon Sep 17 00:00:00 2001
 +Message-Id: <b74ba226be2c45091b93bd49192bdd6d2178729e.1678718888.git.lorenzo@kernel.org>
@@ -12442,11 +12315,11 @@ index 0000000..2ab09ec
 + 	dev->rro.fdbk_phys = MTK_WED_MIOD_COUNT + dev->rro.miod_phys;
 + 
 + 	return mtk_wed_rro_ring_alloc(dev, &dev->rro.ring,
-diff --git a/target/linux/mediatek/patches-7.3/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.3/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.4/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch
 new file mode 100644
-index 0000000..5a944af
+index 0000000000..5a944af56d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch
++++ b/target/linux/mediatek/patches-7.4/945-arm64-dts-mt7986-move-ilm-in-a-dedicated-node.patch
 @@ -0,0 +1,83 @@
 +From 01561065af5bf1d2a4244896d897e3a1eafbcd46 Mon Sep 17 00:00:00 2001
 +Message-Id: <01561065af5bf1d2a4244896d897e3a1eafbcd46.1678717704.git.lorenzo@kernel.org>
@@ -12531,11 +12404,11 @@ index 0000000..5a944af
 + 		wo_cpuboot: syscon@15194000 {
 + 			compatible = "mediatek,mt7986-wo-cpuboot", "syscon";
 + 			reg = <0 0x15194000 0 0x1000>;
-diff --git a/target/linux/mediatek/patches-7.3/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.3/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch
+diff --git a/target/linux/mediatek/patches-7.4/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch b/target/linux/mediatek/patches-7.4/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch
 new file mode 100644
-index 0000000..d52b059
+index 0000000000..d52b059a3f
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch
++++ b/target/linux/mediatek/patches-7.4/946-arm64-dts-mt7986-move-dlm-in-a-dedicated-node.patch
 @@ -0,0 +1,81 @@
 +From 9f76be683a8ec498563c294bc1cc279468058302 Mon Sep 17 00:00:00 2001
 +Message-Id: <9f76be683a8ec498563c294bc1cc279468058302.1678719283.git.lorenzo@kernel.org>
@@ -12618,11 +12491,11 @@ index 0000000..d52b059
 + 		wo_cpuboot: syscon@15194000 {
 + 			compatible = "mediatek,mt7986-wo-cpuboot", "syscon";
 + 			reg = <0 0x15194000 0 0x1000>;
-diff --git a/target/linux/mediatek/patches-7.3/950-smartrg-i2c-led-driver.patch b/target/linux/mediatek/patches-7.3/950-smartrg-i2c-led-driver.patch
+diff --git a/target/linux/mediatek/patches-7.4/950-smartrg-i2c-led-driver.patch b/target/linux/mediatek/patches-7.4/950-smartrg-i2c-led-driver.patch
 new file mode 100644
-index 0000000..e7c8ee1
+index 0000000000..e7c8ee1747
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/950-smartrg-i2c-led-driver.patch
++++ b/target/linux/mediatek/patches-7.4/950-smartrg-i2c-led-driver.patch
 @@ -0,0 +1,44 @@
 +From a270f61c00c7d5a62664b85baa56a8ab1a242f8d Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -12668,11 +12541,11 @@ index 0000000..e7c8ee1
 + obj-$(CONFIG_LEDS_ST1202)		+= leds-st1202.o
 + obj-$(CONFIG_LEDS_SUN50I_A100)		+= leds-sun50i-a100.o
 + obj-$(CONFIG_LEDS_SUNFIRE)		+= leds-sunfire.o
-diff --git a/target/linux/mediatek/patches-7.3/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch b/target/linux/mediatek/patches-7.3/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch
+diff --git a/target/linux/mediatek/patches-7.4/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch b/target/linux/mediatek/patches-7.4/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch
 new file mode 100644
-index 0000000..6c6549f
+index 0000000000..6c6549f504
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch
++++ b/target/linux/mediatek/patches-7.4/955-dts-mt7968a-bpi-r3-add-label-to-gmac-for-sfp1-port.patch
 @@ -0,0 +1,24 @@
 +From 84fc59c0d5285a0a0fe50e3cb2a85f6224362c55 Mon Sep 17 00:00:00 2001
 +From: Jonas Jelonek <jelonek.jonas@gmail.com>
@@ -12698,11 +12571,11 @@ index 0000000..6c6549f
 + 	};
 + 
 + 	mdio: mdio-bus {
-diff --git a/target/linux/mediatek/patches-7.3/960-asus-hack-u-boot-ignore-mtdparts.patch b/target/linux/mediatek/patches-7.3/960-asus-hack-u-boot-ignore-mtdparts.patch
+diff --git a/target/linux/mediatek/patches-7.4/960-asus-hack-u-boot-ignore-mtdparts.patch b/target/linux/mediatek/patches-7.4/960-asus-hack-u-boot-ignore-mtdparts.patch
 new file mode 100644
-index 0000000..ae7942a
+index 0000000000..ae7942aaf0
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/960-asus-hack-u-boot-ignore-mtdparts.patch
++++ b/target/linux/mediatek/patches-7.4/960-asus-hack-u-boot-ignore-mtdparts.patch
 @@ -0,0 +1,47 @@
 +From 30a04cf5b6ffa1249df72ccd98cef05f37890f89 Mon Sep 17 00:00:00 2001
 +From: Daniel Golle <daniel@makrotopia.org>
@@ -12751,11 +12624,11 @@ index 0000000..ae7942a
 + 	{ /* sentinel */ },
 + };
 + MODULE_DEVICE_TABLE(of, spinand_of_ids);
-diff --git a/target/linux/mediatek/patches-7.3/965-dts-mt7988a-add-trng-support.patch b/target/linux/mediatek/patches-7.3/965-dts-mt7988a-add-trng-support.patch
+diff --git a/target/linux/mediatek/patches-7.4/965-dts-mt7988a-add-trng-support.patch b/target/linux/mediatek/patches-7.4/965-dts-mt7988a-add-trng-support.patch
 new file mode 100644
-index 0000000..8789f18
+index 0000000000..8789f187c4
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/965-dts-mt7988a-add-trng-support.patch
++++ b/target/linux/mediatek/patches-7.4/965-dts-mt7988a-add-trng-support.patch
 @@ -0,0 +1,22 @@
 +From afcec128c572eb1064472b772ffba3f44e2dbfeb Mon Sep 17 00:00:00 2001
 +From: Marcos Alano <marcoshalano@gmail.com>
@@ -12779,11 +12652,11 @@ index 0000000..8789f18
 ++		compatible = "mediatek,mt7988-rng";
 ++	};
 + };
-diff --git a/target/linux/mediatek/patches-7.3/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch b/target/linux/mediatek/patches-7.3/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch
+diff --git a/target/linux/mediatek/patches-7.4/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch b/target/linux/mediatek/patches-7.4/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch
 new file mode 100644
-index 0000000..53e9df9
+index 0000000000..53e9df9533
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch
++++ b/target/linux/mediatek/patches-7.4/966-pcie-mediatek-gen3-Add-WIFI-HW-reset-flow.patch
 @@ -0,0 +1,79 @@
 +From f566462daef92eb0074013e32d0332116fc3a2eb Mon Sep 17 00:00:00 2001
 +From: Jianguo Zhang <jianguo.zhang@mediatek.com>
@@ -12864,11 +12737,11 @@ index 0000000..53e9df9
 + 	return 0;
 + }
 + 
-diff --git a/target/linux/mediatek/patches-7.3/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch b/target/linux/mediatek/patches-7.3/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch
+diff --git a/target/linux/mediatek/patches-7.4/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch b/target/linux/mediatek/patches-7.4/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch
 new file mode 100644
-index 0000000..9730bda
+index 0000000000..9730bdadfb
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch
++++ b/target/linux/mediatek/patches-7.4/967-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-mxl-switch.patch
 @@ -0,0 +1,112 @@
 +From: Frank Wunderlich <frank-w@public-files.de>
 +Date: Fri, 13 Feb 2026 00:00:00 +0200
@@ -12982,11 +12855,11 @@ index 0000000..9730bda
 + &gsw_phy0 {
 + 	pinctrl-0 = <&gbe0_led0_pins>;
 + 	pinctrl-names = "gbe-led";
-diff --git a/target/linux/mediatek/patches-7.3/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch b/target/linux/mediatek/patches-7.3/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch
+diff --git a/target/linux/mediatek/patches-7.4/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch b/target/linux/mediatek/patches-7.4/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch
 new file mode 100644
-index 0000000..f299af5
+index 0000000000..f299af5e61
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch
++++ b/target/linux/mediatek/patches-7.4/968-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-lan-wan-overlays.patch
 @@ -0,0 +1,159 @@
 +--- a/arch/arm64/boot/dts/mediatek/Makefile
 ++++ b/arch/arm64/boot/dts/mediatek/Makefile
@@ -13147,11 +13020,11 @@ index 0000000..f299af5
 ++		output-high; /* select sfp */
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch b/target/linux/mediatek/patches-7.3/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch
+diff --git a/target/linux/mediatek/patches-7.4/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch b/target/linux/mediatek/patches-7.4/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch
 new file mode 100644
-index 0000000..712c912
+index 0000000000..712c9125e4
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch
++++ b/target/linux/mediatek/patches-7.4/969-net-phy-as21-handle-stale-IDs-during-driver-matching.patch
 @@ -0,0 +1,152 @@
 +From: Pietro Ameruoso <p.ameruoso@live.it>
 +Date: Sat, 15 Aug 2026 00:08:52 +0200
@@ -13305,11 +13178,11 @@ index 0000000..712c912
 + 	/* With PHY ID not the generic AS21xxx one assume
 + 	 * the firmware just loaded
 + 	 */
-diff --git a/target/linux/mediatek/patches-7.3/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch b/target/linux/mediatek/patches-7.3/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch
+diff --git a/target/linux/mediatek/patches-7.4/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch b/target/linux/mediatek/patches-7.4/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch
 new file mode 100644
-index 0000000..d91d133
+index 0000000000..d91d1333d4
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch
++++ b/target/linux/mediatek/patches-7.4/970-net-phy-as21xxx-recover-unresponsive-IPC-after-warm-reboot.patch
 @@ -0,0 +1,65 @@
 +From: Pietro Ameruoso <p.ameruoso@live.it>
 +Date: Sat, 29 Aug 2026 00:00:00 +0200
@@ -13376,11 +13249,11 @@ index 0000000..d91d133
 + 	if (ret)
 + 		return ret;
 + 
-diff --git a/target/linux/mediatek/patches-7.3/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch b/target/linux/mediatek/patches-7.3/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch
+diff --git a/target/linux/mediatek/patches-7.4/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch b/target/linux/mediatek/patches-7.4/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch
 new file mode 100644
-index 0000000..ad88ef0
+index 0000000000..ad88ef0413
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch
++++ b/target/linux/mediatek/patches-7.4/971-arm64-dts-mediatek-mt7988a-add-support-for-bpi-r4-pro-4e.patch
 @@ -0,0 +1,130 @@
 +From 267dd76227c90535a22522fcf2bacbb9904a90f4 Mon Sep 17 00:00:00 2001
 +From: Wilfried Teiken <wteiken@teiken.org>
@@ -13512,11 +13385,11 @@ index 0000000..ad88ef0
 ++		};
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch b/target/linux/mediatek/patches-7.3/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch
+diff --git a/target/linux/mediatek/patches-7.4/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch b/target/linux/mediatek/patches-7.4/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch
 new file mode 100644
-index 0000000..a1605e5
+index 0000000000..a1605e577e
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch
++++ b/target/linux/mediatek/patches-7.4/972-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-aliases.patch
 @@ -0,0 +1,34 @@
 +From a17eb4715dea15a968698ffdb8a12af963fb4c44 Mon Sep 17 00:00:00 2001
 +From: Frank Wunderlich <frank-w@public-files.de>
@@ -13552,11 +13425,11 @@ index 0000000..a1605e5
 + 	};
 + 
 + 	chosen {
-diff --git a/target/linux/mediatek/patches-7.3/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch b/target/linux/mediatek/patches-7.3/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch
+diff --git a/target/linux/mediatek/patches-7.4/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch b/target/linux/mediatek/patches-7.4/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch
 new file mode 100644
-index 0000000..aebe50c
+index 0000000000..aebe50cffa
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch
++++ b/target/linux/mediatek/patches-7.4/973-arm64-dts-mediatek-mt7988a-bpi-r4-pro-add-phys.patch
 @@ -0,0 +1,98 @@
 +From: Pietro Ameruoso <p.ameruoso@live.it>
 +Date: Wed, 26 Aug 2026 00:00:00 +0200
@@ -13656,11 +13529,11 @@ index 0000000..aebe50c
 ++		};
 ++	};
 ++};
-diff --git a/target/linux/mediatek/patches-7.3/975-net-phy-mtk-usxgmii-fix-link-flapping.patch b/target/linux/mediatek/patches-7.3/975-net-phy-mtk-usxgmii-fix-link-flapping.patch
+diff --git a/target/linux/mediatek/patches-7.4/975-net-phy-mtk-usxgmii-fix-link-flapping.patch b/target/linux/mediatek/patches-7.4/975-net-phy-mtk-usxgmii-fix-link-flapping.patch
 new file mode 100644
-index 0000000..b52b901
+index 0000000000..b52b9019b8
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/975-net-phy-mtk-usxgmii-fix-link-flapping.patch
++++ b/target/linux/mediatek/patches-7.4/975-net-phy-mtk-usxgmii-fix-link-flapping.patch
 @@ -0,0 +1,31 @@
 +From: Pietro Ameruoso <p.ameruoso@live.it>
 +Date: Mon, 17 Aug 2026 08:00:00 +0000
@@ -13693,11 +13566,11 @@ index 0000000..b52b901
 + 	/* Reconfiguring USXGMII to ensure the quality of the RX signal
 + 	 * after the line side link up.
 + 	 */
-diff --git a/target/linux/mediatek/patches-7.3/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch b/target/linux/mediatek/patches-7.3/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch
+diff --git a/target/linux/mediatek/patches-7.4/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch b/target/linux/mediatek/patches-7.4/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch
 new file mode 100644
-index 0000000..37fa306
+index 0000000000..37fa306f8d
 --- /dev/null
-+++ b/target/linux/mediatek/patches-7.3/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch
++++ b/target/linux/mediatek/patches-7.4/978-net-pcs-mtk-usxgmii-support-fixed-10g-links.patch
 @@ -0,0 +1,417 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Shi Jiayang <shi05275@163.com>
@@ -14116,3 +13989,333 @@ index 0000000..37fa306
 +  * mtk_xfi_tphy_setup() - Setup phy for specified interface mode.
 +  * @xfi_tphy: XFI phy instance.
 +  * @interface: Ethernet interface mode
+diff --git a/target/linux/mediatek/patches-7.4/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch b/target/linux/mediatek/patches-7.4/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch
+new file mode 100644
+index 0000000000..6996fdf0b2
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9916-net-ethernet-mtk_wed-reduce-busy-poll-timeout.patch
+@@ -0,0 +1,26 @@
++From 0ac69abdc5ae24353157ec1c8fb41c051bf0da85 Mon Sep 17 00:00:00 2001
++From: Rex Lu <rex.lu@mediatek.com>
++Date: Mon, 1 Jun 2026 13:47:30 +0800
++Subject: [PATCH] net: ethernet: mtk_wed: reduce busy poll timeout
++
++Reduce the WED busy poll interval from 15 ms to 1 ms. MediaTek notes
++that the longer interval can make L1 SER spend several seconds under
++heavy bidirectional traffic, delaying WED idle state recovery and causing
++station disconnects.
++
++Signed-off-by: Rex Lu <rex.lu@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_wed.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_wed.c
+++++ b/drivers/net/ethernet/mediatek/mtk_wed.c
++@@ -279,7 +279,7 @@ mtk_wed_check_busy(struct mtk_wed_device
++ static int
++ mtk_wed_poll_busy(struct mtk_wed_device *dev, u32 reg, u32 mask)
++ {
++-	int sleep = 15000;
+++	int sleep = 1000;
++ 	int timeout = 100 * sleep;
++ 	u32 val;
++ 
+diff --git a/target/linux/mediatek/patches-7.4/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch b/target/linux/mediatek/patches-7.4/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch
+new file mode 100644
+index 0000000000..51973ce339
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9918-net-ethernet-mtk_wed-disable-wdma-port-during-reset.patch
+@@ -0,0 +1,68 @@
++From: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
++Subject: [PATCH] net: ethernet: mtk_wed: disable WDMA port during reset
++
++Prevent packets from entering WDMA while WED is resetting after WiFi L1
++SER. MediaTek notes that leaving the WDMA port enabled during this path
++can leave incomplete packets stuck in PSE and disturb buffer accounting.
++
++Signed-off-by: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
++[adapted for OpenWrt 6.18 by keeping the required PSE_WDMA_PORT helper]
++Signed-off-by: Codex <codex@openai.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.h | 18 ++++++++++++++++++
++ drivers/net/ethernet/mediatek/mtk_wed.c     |  3 +++
++ 2 files changed, 21 insertions(+)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++@@ -966,6 +966,10 @@ enum mtk_pse_port {
++ 	PSE_PORT_MAX
++ };
++ 
+++#define PSE_WDMA_PORT(x)	(((x) == 0) ? PSE_WDMA0_PORT : \
+++				 ((x) == 1) ? PSE_WDMA1_PORT : \
+++					       PSE_WDMA2_PORT)
+++
++ /* GMAC Identifier */
++ enum mtk_gmac_id {
++ 	MTK_GMAC1_ID = 0,
++@@ -1703,6 +1707,20 @@ void mtk_w32(struct mtk_eth *eth, u32 va
++ u32 mtk_r32(struct mtk_eth *eth, unsigned reg);
++ u32 mtk_m32(struct mtk_eth *eth, u32 mask, u32 set, unsigned int reg);
++ 
+++static inline void mtk_pse_wdma_enable(struct mtk_eth *eth, int id, bool enable)
+++{
+++	u32 port = PSE_WDMA_PORT(id);
+++	u32 val;
+++
+++	val = mtk_r32(eth, MTK_FE_GLO_CFG(port));
+++	if (enable)
+++		val &= ~MTK_FE_LINK_DOWN_P(port);
+++	else
+++		val |= MTK_FE_LINK_DOWN_P(port);
+++
+++	mtk_w32(eth, val, MTK_FE_GLO_CFG(port));
+++}
+++
++ int mtk_gmac_sgmii_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_2p5gphy_path_setup(struct mtk_eth *eth, int mac_id);
++ int mtk_gmac_gephy_path_setup(struct mtk_eth *eth, int mac_id);
++--- a/drivers/net/ethernet/mediatek/mtk_wed.c
+++++ b/drivers/net/ethernet/mediatek/mtk_wed.c
++@@ -1794,6 +1794,8 @@ mtk_wed_reset_dma(struct mtk_wed_device
++ 	u32 val;
++ 	int i;
++ 
+++	mtk_pse_wdma_enable(dev->hw->eth, dev->wdma_idx, false);
+++
++ 	for (i = 0; i < ARRAY_SIZE(dev->tx_ring); i++) {
++ 		if (!dev->tx_ring[i].desc)
++ 			continue;
++@@ -2506,6 +2508,7 @@ mtk_wed_start(struct mtk_wed_device *dev
++ 	mtk_wed_amsdu_init(dev);
++ 
++ 	mtk_wed_dma_enable(dev);
+++	mtk_pse_wdma_enable(dev->hw->eth, dev->wdma_idx, true);
++ 	dev->running = true;
++ }
++ 
+diff --git a/target/linux/mediatek/patches-7.4/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch b/target/linux/mediatek/patches-7.4/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch
+new file mode 100644
+index 0000000000..6aef2b7da6
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9920-net-ethernet-mtk_eth_soc-use-per-MAC-SGMII-syscfg0-mask.patch
+@@ -0,0 +1,85 @@
++From 49a80ead2a0af887fa7a4bea91786acb0cd603d3 Mon Sep 17 00:00:00 2001
++From: evan.zhang <evan.zhang@mediatek.com>
++Date: Wed, 8 Jul 2026 17:17:04 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: use per-MAC SGMII syscfg0
++ mask
++
++ETHSYS_SYSCFG0 is shared by multiple GMACs. Clearing or restoring
++SYSCFG0_SGMII_MASK for one SGMII MAC can temporarily change the SGMII
++path bits of other MACs and cause link disruption.
++
++Keep NETSYS v1 on the original full-mask behavior, and use the per-GMAC
++SGMII bit on newer NETSYS versions.
++
++Signed-off-by: evan.zhang <evan.zhang@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 33 ++++++++++++++++++---
++ 1 file changed, 28 insertions(+), 5 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -644,6 +644,25 @@ static void mtk_set_mcr_max_rx(struct mt
++ 	}
++ }
++ 
+++static u32 mtk_syscfg0_sgmii_mask(struct mtk_mac *mac)
+++{
+++	struct mtk_eth *eth = mac->hw;
+++
+++	if (mtk_is_netsys_v1(eth))
+++		return SYSCFG0_SGMII_MASK;
+++
+++	switch (mac->id) {
+++	case MTK_GMAC1_ID:
+++		return SYSCFG0_SGMII_GMAC1_V2;
+++	case MTK_GMAC2_ID:
+++		return SYSCFG0_SGMII_GMAC2_V2;
+++	case MTK_GMAC3_ID:
+++		return SYSCFG0_SGMII_GMAC3_V2;
+++	default:
+++		return 0;
+++	}
+++}
+++
++ static void mtk_mac_config(struct phylink_config *config, unsigned int mode,
++ 			   const struct phylink_link_state *state)
++ {
++@@ -651,7 +670,7 @@ static void mtk_mac_config(struct phylin
++ 					   phylink_config);
++ 	struct mtk_eth *eth = mac->hw;
++ 	int val, ge_mode, err = 0;
++-	u32 i;
+++	u32 i, sgmii_mask;
++ 
++ 	if (mac->interface != state->interface) {
++ 		/* Setup soc pin functions */
++@@ -752,11 +771,12 @@ static void mtk_mac_config(struct phylin
++ 		/* The path GMAC to SGMII will be enabled once the SGMIISYS is
++ 		 * being setup done.
++ 		 */
+++		sgmii_mask = mtk_syscfg0_sgmii_mask(mac);
+++
++ 		regmap_read(eth->ethsys, ETHSYS_SYSCFG0, &val);
++ 
++ 		regmap_update_bits(eth->ethsys, ETHSYS_SYSCFG0,
++-				   SYSCFG0_SGMII_MASK,
++-				   ~(u32)SYSCFG0_SGMII_MASK);
+++				   sgmii_mask, 0);
++ 
++ 		/* Save the syscfg0 value for mac_finish */
++ 		mac->syscfg0 = val;
++@@ -815,9 +835,12 @@ static int mtk_mac_finish(struct phylink
++ 
++ 	/* Enable SGMII */
++ 	if (interface == PHY_INTERFACE_MODE_SGMII ||
++-	    phy_interface_mode_is_8023z(interface))
+++	    phy_interface_mode_is_8023z(interface)) {
+++		u32 sgmii_mask = mtk_syscfg0_sgmii_mask(mac);
+++
++ 		regmap_update_bits(eth->ethsys, ETHSYS_SYSCFG0,
++-				   SYSCFG0_SGMII_MASK, mac->syscfg0);
+++				   sgmii_mask, mac->syscfg0);
+++	}
++ 
++ 	/* Setup gmac */
++ 	mcr_cur = mtk_r32(mac->hw, MTK_MAC_MCR(mac->id));
+diff --git a/target/linux/mediatek/patches-7.4/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch b/target/linux/mediatek/patches-7.4/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch
+new file mode 100644
+index 0000000000..e7a84b8d08
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9921-net-ethernet-mtk_eth_soc-fix-spurious-mdio-timeout.patch
+@@ -0,0 +1,51 @@
++From 63135ab9627eaad34898e899567c6383c5f17aea Mon Sep 17 00:00:00 2001
++From: neal.yen <neal.yen@mediatek.com>
++Date: Thu, 16 Jul 2026 15:14:06 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: fix spurious MDIO timeout
++
++The current mtk_mdio_busy_wait() implementation has a race window
++between the PHY_IAC_ACCESS check and the subsequent time_after() check.
++If the CPU is preempted during this window and the PHY completes its
++operation, the function may incorrectly report a timeout even though
++the hardware succeeded.
++
++Replace the loop with read_poll_timeout(), which performs a final
++hardware register read before declaring a timeout.
++
++Signed-off-by: neal.yen <neal.yen@mediatek.com>
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 21 +++++++++++----------
++ 1 file changed, 11 insertions(+), 10 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -348,18 +348,19 @@ u32 mtk_m32(struct mtk_eth *eth, u32 mas
++ 
++ static int mtk_mdio_busy_wait(struct mtk_eth *eth)
++ {
++-	unsigned long t_start = jiffies;
+++	u32 val;
+++	int ret;
++ 
++-	while (1) {
++-		if (!(mtk_r32(eth, MTK_PHY_IAC) & PHY_IAC_ACCESS))
++-			return 0;
++-		if (time_after(jiffies, t_start + PHY_IAC_TIMEOUT))
++-			break;
++-		cond_resched();
++-	}
+++	ret = read_poll_timeout(mtk_r32, val,
+++				!(val & PHY_IAC_ACCESS),
+++				10,
+++				jiffies_to_usecs(PHY_IAC_TIMEOUT),
+++				false,
+++				eth, MTK_PHY_IAC);
+++	if (ret)
+++		dev_err(eth->dev, "mdio: MDIO timeout\n");
++ 
++-	dev_err(eth->dev, "mdio: MDIO timeout\n");
++-	return -ETIMEDOUT;
+++	return ret;
++ }
++ 
++ static int _mtk_mdio_write_c22(struct mtk_eth *eth, u32 phy_addr, u32 phy_reg,
+diff --git a/target/linux/mediatek/patches-7.4/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch b/target/linux/mediatek/patches-7.4/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch
+new file mode 100644
+index 0000000000..5d7400d879
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9923-net-ethernet-mtk_eth_soc-fix-memory-leak-on-page-pool-creation-failure.patch
+@@ -0,0 +1,27 @@
++From af787a31f2d498cb09067d2dfd7d2c81c4cbaacf Mon Sep 17 00:00:00 2001
++From: Mason Chang <mason-cw.chang@mediatek.com>
++Date: Thu, 10 Sep 2026 14:52:00 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: fix memory leak on page pool
++ creation failure
++
++If mtk_create_page_pool() fails, ring->data allocated via kcalloc()
++was not freed before returning the error, causing a memory leak.
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 5 ++++-
++ 1 file changed, 4 insertions(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -3213,8 +3213,11 @@ static int mtk_rx_alloc(struct mtk_eth *
++ 
++ 		pp = mtk_create_page_pool(eth, &ring->xdp_q, ring_no,
++ 					  rx_dma_size);
++-		if (IS_ERR(pp))
+++		if (IS_ERR(pp)) {
+++			kfree(ring->data);
+++			ring->data = NULL;
++ 			return PTR_ERR(pp);
+++		}
++ 
++ 		ring->page_pool = pp;
++ 	} else if (mtk_page_pool_enabled(eth)) {
+diff --git a/target/linux/mediatek/patches-7.4/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch b/target/linux/mediatek/patches-7.4/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch
+new file mode 100644
+index 0000000000..1fafd4a2d2
+--- /dev/null
++++ b/target/linux/mediatek/patches-7.4/999-9925-net-ethernet-mtk_eth_soc-remove-netsys-v1-restriction-for-small-frag-check.patch
+@@ -0,0 +1,37 @@
++From 1f1f4a2d4b2d820be22dc577623780d177c2d9d8 Mon Sep 17 00:00:00 2001
++From: Mason Chang <mason-cw.chang@mediatek.com>
++Date: Fri, 2 Oct 2026 11:04:27 +0800
++Subject: [PATCH] net: ethernet: mtk_eth_soc: remove netsys v1 restriction for
++ small frag check
++
++All TX DMAs across all Netsys versions have a hardware limitation that
++SDL must not be less than 16, so the Netsys version check has to be
++removed.
++
++Without this patch, the TX DMA may behave unexpectedly when processing
++fragments shorter than 16 bytes.
++---
++ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 5 ++---
++ 1 file changed, 2 insertions(+), 3 deletions(-)
++
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -2149,7 +2149,7 @@ static bool mtk_skb_has_small_frag(struc
++ static bool mtk_skb_valid_gso(struct mtk_eth *eth, struct sk_buff *skb,
++ 			      unsigned int header_len)
++ {
++-	if (mtk_is_netsys_v1(eth) && mtk_skb_has_small_frag(skb))
+++	if (mtk_skb_has_small_frag(skb))
++ 		return false;
++ 
++ 	if (!(skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST))
++@@ -2231,8 +2231,7 @@ static netdev_tx_t mtk_start_xmit(struct
++ 
++ send:
++ 	skb_list_walk_safe(skb, skb, next) {
++-		if ((mtk_is_netsys_v1(eth) &&
++-		     mtk_skb_has_small_frag(skb) && skb_linearize(skb)) ||
+++		if ((mtk_skb_has_small_frag(skb) && skb_linearize(skb)) ||
++ 		    mtk_tx_map(skb, dev, tx_num, ring, gso, header_len) < 0) {
++ 				stats->tx_dropped++;
++ 				dev_kfree_skb_any(skb);
