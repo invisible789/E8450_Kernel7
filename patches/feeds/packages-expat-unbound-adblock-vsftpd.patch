@@ -356,18 +356,25 @@ index e8f9dc9c9..c404f7fdd 100755
  	else
  		printf '%b' "${adb_dnsheader}" >"${adb_finaldir}/${adb_dnsfile}"
 diff --git a/net/unbound/Makefile b/net/unbound/Makefile
-index 315694b19..6c135f540 100644
+index 315694b19..1d0e5e131 100644
 --- a/net/unbound/Makefile
 +++ b/net/unbound/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+@@ -8,12 +8,12 @@
+ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=unbound
- PKG_VERSION:=1.26.2
+-PKG_VERSION:=1.26.2
 -PKG_RELEASE:=2
-+PKG_RELEASE:=3
++PKG_VERSION:=1.26.3
++PKG_RELEASE:=1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://nlnetlabs.nl/downloads/unbound
+-PKG_HASH:=d8ee7aa6bbb3ff1be7d9e57637d0d0ec2f18273a8efff1a0afe2c665858b96f7
++PKG_HASH:=9a5d920d9bfbfda561a9e14fad286f3d76906d037c5a152c75c895539da5df04
+ 
+ PKG_MAINTAINER:=
+ PKG_LICENSE:=BSD-3-Clause
 diff --git a/net/unbound/files/unbound.sh b/net/unbound/files/unbound.sh
 index e0b297fd8..217a0ce39 100644
 --- a/net/unbound/files/unbound.sh
@@ -419,6 +426,19 @@ index e0b297fd8..217a0ce39 100644
            ;;
  
          *)
+diff --git a/net/unbound/patches/010-configure-uname.patch b/net/unbound/patches/010-configure-uname.patch
+index f42e8e1d7..69b471d56 100644
+--- a/net/unbound/patches/010-configure-uname.patch
++++ b/net/unbound/patches/010-configure-uname.patch
+@@ -3,7 +3,7 @@ Fix cross compile errors by inserting an environment variable for the
+ target. Use "uname" on host only if "UNAME" variable is empty.
+ --- a/configure.ac
+ +++ b/configure.ac
+-@@ -988,7 +988,7 @@ if test x_$ub_test_python != x_no; then
++@@ -989,7 +989,7 @@ if test x_$ub_test_python != x_no; then
+     fi
+  fi
+  
 diff --git a/net/vsftpd/Makefile b/net/vsftpd/Makefile
 index ea3298041..bec98915e 100644
 --- a/net/vsftpd/Makefile

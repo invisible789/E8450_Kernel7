@@ -1,0 +1,299 @@
+diff --git a/package/libs/openssl/Makefile b/package/libs/openssl/Makefile
+index affcde8204..b813895d2f 100644
+--- a/package/libs/openssl/Makefile
++++ b/package/libs/openssl/Makefile
+@@ -8,8 +8,8 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=openssl
+-PKG_VERSION:=3.5.9
+-PKG_RELEASE:=2
++PKG_VERSION:=3.5.10
++PKG_RELEASE:=1
+ PKG_BUILD_FLAGS:=no-mips16 gc-sections no-lto
+ 
+ PKG_BUILD_PARALLEL:=1
+@@ -21,7 +21,7 @@ PKG_SOURCE_URL:= \
+ 	https://www.openssl.org/source/old/$(PKG_BASE)/ \
+ 	https://github.com/openssl/openssl/releases/download/$(PKG_NAME)-$(PKG_VERSION)/
+ 
+-PKG_HASH:=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
++PKG_HASH:=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+ 
+ PKG_LICENSE:=Apache-2.0
+ PKG_LICENSE_FILES:=LICENSE.txt
+diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
+index 2adcad848f..6848b5f64a 100644
+--- a/package/network/config/netifd/Makefile
++++ b/package/network/config/netifd/Makefile
+@@ -5,9 +5,9 @@ PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
+-PKG_SOURCE_DATE:=2026-11-23
+-PKG_SOURCE_VERSION:=bd6f4d48123b8056edbe93819bd398d52035cc7e
+-PKG_MIRROR_HASH:=2bc7af9cd5f1496d7a1cbb261d73799e74c6c04d5793dc890d0d623a708afde3
++PKG_SOURCE_DATE:=2026-12-12
++PKG_SOURCE_VERSION:=9cc9a5aa75fb138de1a4663bf7352d5a51327371
++PKG_MIRROR_HASH:=f0dad1c9faeec596fd806898a19d6383d1afc0d2ef0da9a8fce4915cec4f892b
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ 
+ PKG_LICENSE:=GPL-2.0
+diff --git a/package/network/ipv6/odhcp6c/Makefile b/package/network/ipv6/odhcp6c/Makefile
+index 0e5de650b9..caa3d65b31 100644
+--- a/package/network/ipv6/odhcp6c/Makefile
++++ b/package/network/ipv6/odhcp6c/Makefile
+@@ -8,13 +8,13 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=odhcp6c
+-PKG_RELEASE:=5
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcp6c.git
+-PKG_SOURCE_DATE:=2026-06-27
+-PKG_SOURCE_VERSION:=10a52220aec9d45803518d8cc4d63e552484ed61
+-PKG_MIRROR_HASH:=2194569b6899febaa70070e19b9849737952e2f96edf02d3bd504c6e76160ce4
++PKG_SOURCE_DATE:=2026-12-11
++PKG_SOURCE_VERSION:=3f071959ee2f03c5182ff84f35ae4f9a9843d74d
++PKG_MIRROR_HASH:=791b7b90f99653f487cc8974c1b5b7642f955ef7df9eeb12e600ec0746104657
+ 
+ PKG_MAINTAINER:=Álvaro Fernández Rojas <noltari@gmail.com>
+ PKG_LICENSE:=GPL-2.0
+diff --git a/package/network/ipv6/odhcp6c/files/dhcpv6.script b/package/network/ipv6/odhcp6c/files/dhcpv6.script
+index 0a9a179010..f96a3173bd 100755
+--- a/package/network/ipv6/odhcp6c/files/dhcpv6.script
++++ b/package/network/ipv6/odhcp6c/files/dhcpv6.script
+@@ -145,7 +145,9 @@ setup_interface () {
+ 			[ -n "$gw" -a -z "$xgw" -a "$addr/$mask" = "$xprefix" ] && duplicate=1
+ 		done
+ 
+-		if [ -z "$gw" -o "$duplicate" = 1 ]; then
++		if [ -z "$gw" ]; then
++			proto_add_ipv6_route "$addr" "$mask" "" "$metric" "$valid" "" "" 1
++		elif [ "$duplicate" = 1 ]; then
+ 			proto_add_ipv6_route "$addr" "$mask" "$gw" "$metric" "$valid"
+ 		else
+ 			for prefix in $PREFIXES $ADDRESSES; do
+diff --git a/package/network/services/dropbear/Config.in b/package/network/services/dropbear/Config.in
+index 34078f9b0f..cae96081a4 100644
+--- a/package/network/services/dropbear/Config.in
++++ b/package/network/services/dropbear/Config.in
+@@ -1061,6 +1061,7 @@ menu "Encryption options"
+ 
+ 	config DROPBEAR_ECC_384
+ 		bool "384-bit curve"
++		default y
+ 		help
+ 			This enables the following key exchange algorithm:
+ 			 * ecdh-sha2-nistp384
+@@ -1068,7 +1069,7 @@ menu "Encryption options"
+ 			This enables the following public key algorithm:
+ 			 * ecdsa-sha2-nistp384
+ 
+-			Default: disabled.
++			Default: enabled.
+ 
+ 	config DROPBEAR_ECC_521
+ 		bool "521-bit curve"
+diff --git a/package/network/services/dropbear/Makefile b/package/network/services/dropbear/Makefile
+index 27891024e8..73aa43dc22 100644
+--- a/package/network/services/dropbear/Makefile
++++ b/package/network/services/dropbear/Makefile
+@@ -8,14 +8,14 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=dropbear
+-PKG_VERSION:=2026.94
+-PKG_RELEASE:=3
++PKG_VERSION:=2026.95
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
+ PKG_SOURCE_URL:= \
+ 	https://matt.ucc.asn.au/dropbear/releases/ \
+ 	https://dropbear.nl/mirror/releases/
+-PKG_HASH:=e098034a843699200c8c977a991fff73159735bf795d5f72ef672c41a6b1ae81
++PKG_HASH:=931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36
+ 
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE libtomcrypt/LICENSE libtommath/LICENSE
+diff --git a/package/network/services/dropbear/patches/100-pubkey_path.patch b/package/network/services/dropbear/patches/100-pubkey_path.patch
+index d6822a07bd..edca6c3da2 100644
+--- a/package/network/services/dropbear/patches/100-pubkey_path.patch
++++ b/package/network/services/dropbear/patches/100-pubkey_path.patch
+@@ -43,7 +43,7 @@
+  /* process a pubkey auth request, sending success or failure message as
+   * appropriate */
+  void svr_auth_pubkey(int valid_user) {
+-@@ -463,16 +496,22 @@ out:
++@@ -424,16 +457,22 @@ out:
+  static char *authorized_keys_filepath() {
+  	size_t len = 0;
+  	char *pathname = NULL, *dir = NULL;
+@@ -69,20 +69,25 @@
+  	m_free(dir);
+  	return pathname;
+  }
+-@@ -576,11 +615,23 @@ out:
++@@ -537,11 +576,28 @@ out:
+   * When this path is inside the user's home dir it checks up to and including
+   * the home dir, otherwise it checks every path component. */
+  static int checkpubkeyperms() {
+ -	char *path = authorized_keys_filepath(), *sep = NULL;
+ +	char *path = NULL, *sep = NULL;
+- 	int ret = DROPBEAR_SUCCESS;
++ 	int ret = DROPBEAR_FAILURE;
+  
+ +	if (is_openwrt_defaults()) {
+ +		TRACE(("enter checkpubkeyperms/openwrt"))
+-+		if (checkfileperm(global_authkeys_dir) != DROPBEAR_SUCCESS) {
+++		path = authorized_keys_filepath();
+++		if (checkfileperm(path) != DROPBEAR_SUCCESS) {
+++			TRACE(("checkpubkeyperms: bad perm on %s", path))
+++		} else if (checkfileperm(global_authkeys_dir) != DROPBEAR_SUCCESS) {
+ +			TRACE(("checkpubkeyperms: bad perm on %s", global_authkeys_dir))
+-+			ret = DROPBEAR_FAILURE;
+++		} else {
+++			ret = DROPBEAR_SUCCESS;
+ +		}
+++		m_free(path);
+ +		TRACE(("leave checkpubkeyperms/openwrt"))
+ +		return ret;
+ +	}
+@@ -93,4 +98,4 @@
+ +
+  	/* Walk back up path checking permissions, stopping at either homedir,
+  	 * or root if the path is outside of the homedir. */
+- 	while ((sep = strrchr(path, '/')) != NULL) {
++ 	while (1) {
+diff --git a/package/network/services/dropbear/patches/130-ssh_ignore_x_args.patch b/package/network/services/dropbear/patches/130-ssh_ignore_x_args.patch
+index cfc603258b..09c56d4aad 100644
+--- a/package/network/services/dropbear/patches/130-ssh_ignore_x_args.patch
++++ b/package/network/services/dropbear/patches/130-ssh_ignore_x_args.patch
+@@ -1,6 +1,6 @@
+ --- a/src/cli-runopts.c
+ +++ b/src/cli-runopts.c
+-@@ -352,6 +352,10 @@ void cli_getopts(int argc, char ** argv)
++@@ -357,6 +357,10 @@ void cli_getopts(int argc, char ** argv)
+  				case 'z':
+  					opts.disable_ip_tos = 1;
+  					break;
+diff --git a/package/network/services/dropbear/patches/160-lto-jobserver.patch b/package/network/services/dropbear/patches/160-lto-jobserver.patch
+index 676e9883b4..b281292f2f 100644
+--- a/package/network/services/dropbear/patches/160-lto-jobserver.patch
++++ b/package/network/services/dropbear/patches/160-lto-jobserver.patch
+@@ -1,11 +1,11 @@
+ --- a/Makefile.in
+ +++ b/Makefile.in
+-@@ -222,17 +222,17 @@ dropbearkey: $(dropbearkeyobjs)
++@@ -213,17 +213,17 @@ dropbearkey: $(dropbearkeyobjs)
+  dropbearconvert: $(dropbearconvertobjs)
+  
+  dropbear: $(HEADERS) $(LIBTOM_DEPS) Makefile
+--	$(CC) $(LDFLAGS) -o $@$(EXEEXT) $($@objs) $(LIBTOM_LIBS) $(LIBS) @CRYPTLIB@ $(PLUGIN_LIBS)
+-+	+$(CC) $(LDFLAGS) -o $@$(EXEEXT) $($@objs) $(LIBTOM_LIBS) $(LIBS) @CRYPTLIB@ $(PLUGIN_LIBS)
++-	$(CC) $(LDFLAGS) -o $@$(EXEEXT) $($@objs) $(LIBTOM_LIBS) $(LIBS) @CRYPTLIB@
+++	+$(CC) $(LDFLAGS) -o $@$(EXEEXT) $($@objs) $(LIBTOM_LIBS) $(LIBS) @CRYPTLIB@
+  
+  dbclient: $(HEADERS) $(LIBTOM_DEPS) Makefile
+ -	$(CC) $(LDFLAGS) -o $@$(EXEEXT) $($@objs) $(LIBTOM_LIBS) $(LIBS)
+@@ -22,7 +22,7 @@
+  
+  
+  # multi-binary compilation.
+-@@ -243,7 +243,7 @@ ifeq ($(MULTI),1)
++@@ -234,7 +234,7 @@ ifeq ($(MULTI),1)
+  endif
+  
+  dropbearmulti$(EXEEXT): $(HEADERS) $(MULTIOBJS) $(LIBTOM_DEPS) Makefile
+diff --git a/package/network/services/dropbear/patches/600-allow-blank-root-password.patch b/package/network/services/dropbear/patches/600-allow-blank-root-password.patch
+index f807c27453..c5ba2ac7f9 100644
+--- a/package/network/services/dropbear/patches/600-allow-blank-root-password.patch
++++ b/package/network/services/dropbear/patches/600-allow-blank-root-password.patch
+@@ -1,11 +1,12 @@
+ --- a/src/svr-auth.c
+ +++ b/src/svr-auth.c
+-@@ -122,7 +122,7 @@ void recv_msg_userauth_request() {
++@@ -122,7 +122,8 @@ void recv_msg_userauth_request() {
+  				AUTH_METHOD_NONE_LEN) == 0) {
+  		TRACE(("recv_msg_userauth_request: 'none' request"))
+  		if (valid_user
+ -				&& svr_opts.allowblankpass
+-+				&& (svr_opts.allowblankpass || !strcmp(ses.authstate.pw_name, "root"))
+++				&& (svr_opts.allowblankpass
+++					|| (!svr_opts.multiauthmethod && !strcmp(ses.authstate.pw_name, "root")))
+  				&& !svr_opts.noauthpass
+  				&& !(svr_opts.norootpass && ses.authstate.pw_uid == 0) 
+  				&& ses.authstate.pw_passwd[0] == '\0') 
+diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
+index cdd493695e..6f41ebf7b6 100644
+--- a/package/system/ubox/Makefile
++++ b/package/system/ubox/Makefile
+@@ -5,9 +5,9 @@ PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
+-PKG_SOURCE_DATE:=2026-11-15
+-PKG_SOURCE_VERSION:=b0635f4227bd12de3445bdfe69653723de300953
+-PKG_MIRROR_HASH:=5afebd5f72dc25294b468bff1e0d5145b4019b60b4a83d4b3e1898bf10f9de47
++PKG_SOURCE_DATE:=2026-12-12
++PKG_SOURCE_VERSION:=e3465c530454c6937ac468ab0d0cd9cfd0f5ad6f
++PKG_MIRROR_HASH:=b8294df695c332f90ea805e6d1205bde7011fec072f306814644992276f48473
+ CMAKE_INSTALL:=1
+ 
+ PKG_LICENSE:=GPL-2.0
+diff --git a/package/system/ubus/Makefile b/package/system/ubus/Makefile
+index 716f993b56..cb998e64cb 100644
+--- a/package/system/ubus/Makefile
++++ b/package/system/ubus/Makefile
+@@ -5,9 +5,9 @@ PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubus.git
+-PKG_SOURCE_DATE:=2026-10-28
+-PKG_SOURCE_VERSION:=db20eff5535fe3126c05dc0edc029caf0e82fe10
+-PKG_MIRROR_HASH:=6c877039f5e57429c964848332636439ed1b34b2e9445e51c5ec8e290dab8d0a
++PKG_SOURCE_DATE:=2026-11-23
++PKG_SOURCE_VERSION:=faa929a7e720815e972768ce1bb04c4e572a1332
++PKG_MIRROR_HASH:=262fda4523758804dafd23f8d584ebd7a92d0182b2195dc9c26ce7912efb66ca
+ PKG_ABI_VERSION:=$(call abi_version_str,$(PKG_SOURCE_DATE))
+ CMAKE_INSTALL:=1
+ 
+diff --git a/package/system/uci/Makefile b/package/system/uci/Makefile
+index 11f89b0b15..784e5afe34 100644
+--- a/package/system/uci/Makefile
++++ b/package/system/uci/Makefile
+@@ -13,9 +13,9 @@ PKG_RELEASE:=1
+ 
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uci.git
+ PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_DATE:=2025-12-02
+-PKG_SOURCE_VERSION:=66127cd76c5d0bd46d5a90302cc6110f53a4e2f8
+-PKG_MIRROR_HASH:=ff23a9825aeac8da14a7142e985d598043c0287a463279f24863c580622bf18d
++PKG_SOURCE_DATE:=2026-03-12
++PKG_SOURCE_VERSION:=74f6277aabffc943d026f406df57c22595134c42
++PKG_MIRROR_HASH:=2a89fa06a8254a68f871550970cc9811fa5b97e2ba5e6209f6643f1637af43f6
+ PKG_ABI_VERSION:=20250120
+ 
+ PKG_LICENSE:=LGPL-2.1
+diff --git a/package/utils/ucode/Makefile b/package/utils/ucode/Makefile
+index 97357b3dd6..9fcc2a0c7b 100644
+--- a/package/utils/ucode/Makefile
++++ b/package/utils/ucode/Makefile
+@@ -12,10 +12,10 @@ PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=https://github.com/ucode-lang/ucode.git
+-PKG_SOURCE_DATE:=2026-10-28
+-PKG_SOURCE_VERSION:=dfc64d41fd720163ac21d9feb9cb224d1a80fd75
+-PKG_MIRROR_HASH:=149deff35eca0d0aad2ff308023355def8453e71338cba3033483a13de63733f
+-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
++PKG_SOURCE_DATE:=2026-11-30
++PKG_SOURCE_VERSION:=dcfb42fce160eba72cb351875cf3380d6c00270e
++PKG_MIRROR_HASH:=cc422fb08f9c3af46cbb23c1c5aa61097073a2e4acb3c0bf776e6808a217b0cc
++PKG_MAINTAINER:=
+ PKG_LICENSE:=ISC
+ 
+ PKG_ABI_VERSION:=20261009

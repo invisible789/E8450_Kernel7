@@ -96,11 +96,20 @@ pre)
   chk "mt7622 config-7.3 sets HZ_1000" bash -c 'grep -q "^CONFIG_HZ_1000=y" target/linux/mediatek/mt7622/config-7.3 && grep -q "^CONFIG_HZ=1000$" target/linux/mediatek/mt7622/config-7.3'
   chk ".config: all packages PIE (PKG_ASLR_PIE_ALL=y)" bash -c 'grep -q "^CONFIG_PKG_ASLR_PIE_ALL=y" .config && ! grep -q "^CONFIG_PKG_ASLR_PIE_REGULAR=y" .config'
   chk "busybox security backports (patches/010..017)" bash -c 'ls package/utils/busybox/patches/014-tar-protect-against-Symlink-Hardlink-attack.patch package/utils/busybox/patches/010-udhcpc-* >/dev/null'
-  chk "netifd 2026-11-23" grep -q "PKG_SOURCE_DATE:=2026-11-23" package/network/config/netifd/Makefile
+  chk "netifd 2026-12-12" grep -q "PKG_SOURCE_DATE:=2026-12-12" package/network/config/netifd/Makefile
+  chk "dropbear 2026.95 (CVE-2026-146431) with the root authorized_keys check" bash -c 'grep -q "^PKG_VERSION:=2026.95$" package/network/services/dropbear/Makefile && grep -q "authorized_keys" package/network/services/dropbear/patches/100-pubkey_path.patch'
+  chk "openssl 3.5.10" grep -q "^PKG_VERSION:=3.5.10$" package/libs/openssl/Makefile
+  chk "odhcp6c 2026-12-11" grep -q "PKG_SOURCE_DATE:=2026-12-11" package/network/ipv6/odhcp6c/Makefile
+  chk "ubox 2026-12-12" grep -q "PKG_SOURCE_DATE:=2026-12-12" package/system/ubox/Makefile
+  chk "ucode 2026-11-30" grep -q "PKG_SOURCE_DATE:=2026-11-30" package/utils/ucode/Makefile
+  chk "uci 2026-03-12" grep -q "PKG_SOURCE_DATE:=2026-03-12" package/system/uci/Makefile
+  chk "ubus 2026-11-23" grep -q "PKG_SOURCE_DATE:=2026-11-23" package/system/ubus/Makefile
   chk "feed: expat 2.8.5" grep -q "^PKG_VERSION:=2.8.5$" feeds/packages/libs/expat/Makefile
   chk "feed: adblock 4.5.11" grep -q "^PKG_VERSION:=4.5.11$" feeds/packages/net/adblock/Makefile
   chk "feed: vsftpd GCC 15 TLS callback fix" test -f feeds/packages/net/vsftpd/patches/011-declare-setup-bio-callbacks.patch
-  chk "feed: unbound adds each LAN/WAN subnet once (f291e5138), odhcpd.uc unchanged" bash -c 'grep -q "^PKG_RELEASE:=3$" feeds/packages/net/unbound/Makefile && git -C feeds/packages diff --quiet HEAD -- net/unbound/files/odhcpd.uc'
+  chk "feed: unbound 1.26.3 (11 CVEs) with the subnet fix (f291e5138), odhcpd.uc unchanged" bash -c 'grep -q "^PKG_VERSION:=1.26.3$" feeds/packages/net/unbound/Makefile && ! git -C feeds/packages diff --quiet HEAD -- net/unbound/files/unbound.sh && git -C feeds/packages diff --quiet HEAD -- net/unbound/files/odhcpd.uc'
+  chk "feed: luci-app-unbound reloads on zone apply" grep -q "reload" feeds/luci/applications/luci-app-unbound/htdocs/luci-static/resources/view/unbound/zone-details.js
+  chk "feed: luci-app-ksmbd Users tab (rpcd luci.ksmbd) and luci-base Password widgets" bash -c 'test -f feeds/luci/applications/luci-app-ksmbd/root/usr/share/rpcd/ucode/luci.ksmbd.uc && grep -q PasswordConfirm feeds/luci/modules/luci-base/htdocs/luci-static/resources/tools/widgets.js'
   chk "feed: luci-app-unbound Save & Apply fix" bash -c '! git -C feeds/luci diff --quiet HEAD -- applications/luci-app-unbound'
   chk "feed: luci-app-adblock synced (allowurl)" grep -q allowurl feeds/luci/applications/luci-app-adblock/htdocs/luci-static/resources/view/adblock/overview.js
   chk "mediatek audsys power-domain removal patch (patches-7.3/990)" test -f target/linux/mediatek/patches-7.3/990-pmdomain-mt7622-drop-audsys-domain.patch
