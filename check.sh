@@ -117,10 +117,14 @@ pre)
   chk "ubox 2026-12-12 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/ubox/Makefile | tr -d -)" -ge 20261212 ]'
   chk "ucode 2026-12-13 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/utils/ucode/Makefile | tr -d -)" -ge 20261213 ]'
   chk "uci 2026-03-12 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/uci/Makefile | tr -d -)" -ge 20260312 ]'
+  chk "procd 2026-12-14 or newer (hotplug GHSA-mj72-jhc6-x82j, GHSA-prm4-4v9v-r56r)" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/procd/Makefile | tr -d -)" -ge 20261214 ]'
+  chk "ustream-ssl 2026-12-16 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/libs/ustream-ssl/Makefile | tr -d -)" -ge 20261216 ]'
+  chk "uclient 2026-12-14 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/libs/uclient/Makefile | tr -d -)" -ge 20261214 ]'
+  chk "iwinfo 2026-12-16 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/network/utils/iwinfo/Makefile | tr -d -)" -ge 20261216 ]'
   chk "ubus 2026-11-23 or newer" bash -c '[ "$(sed -n "s/^PKG_SOURCE_DATE:=//p" package/system/ubus/Makefile | tr -d -)" -ge 20261123 ]'
   chk "feeds at their pinned heads, no vendored feed patches" bash -c '! ls ../bundle/patches/feeds/*.patch >/dev/null 2>&1 && git -C feeds/packages diff --quiet HEAD && git -C feeds/luci diff --quiet HEAD'
-  chk "feed: expat 2.8.5" grep -q "^PKG_VERSION:=2.8.5$" feeds/packages/libs/expat/Makefile
-  chk "feed: adblock 4.5.11" grep -q "^PKG_VERSION:=4.5.11$" feeds/packages/net/adblock/Makefile
+  chk "feed: expat 2.11.0 (9 CVEs since 2.8.5)" grep -q "^PKG_VERSION:=2.11.0$" feeds/packages/libs/expat/Makefile
+  chk "feed: adblock 4.6.0" grep -q "^PKG_VERSION:=4.6.0$" feeds/packages/net/adblock/Makefile
   chk "feed: vsftpd GCC 15 TLS callback fix" test -f feeds/packages/net/vsftpd/patches/011-declare-setup-bio-callbacks.patch
   chk "feed: unbound 1.26.3 (11 CVEs)" grep -q "^PKG_VERSION:=1.26.3$" feeds/packages/net/unbound/Makefile
   chk "feed: luci-app-unbound reloads on zone apply" grep -q "reload" feeds/luci/applications/luci-app-unbound/htdocs/luci-static/resources/view/unbound/zone-details.js
@@ -203,7 +207,7 @@ post)
     done
     echo "  info  non-PIE ELF executables left in the rootfs: $(find "$root"/usr/sbin "$root"/usr/bin "$root"/sbin "$root"/bin -type f 2>/dev/null | while read -r f; do [ "$(head -c4 "$f" | od -An -c | tr -d ' ')" = '177ELF' ] && [ "$(od -An -tu2 -j16 -N2 "$f" | tr -d ' ')" = 2 ] && echo -n "${f#$root/} "; done)"
     echo "[post] rootfs contents ($root) - warnings only"
-    soft "kernel modules are $KVER"  has_glob "$root/lib/modules/$KVER"
+    soft "kernel modules are $KSERIES$KRC" has_glob "$root/lib/modules/$KSERIES$KRC"
     soft "unbound odhcpd.uc"         test -x "$root/usr/lib/unbound/odhcpd.uc"
     soft "odhcpd daemon"             test -x "$root/usr/sbin/odhcpd"
     soft "NO dnsmasq binary"         bash -c '! test -e "'"$root"'/usr/sbin/dnsmasq"'

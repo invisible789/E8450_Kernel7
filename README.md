@@ -8,7 +8,7 @@ odhcpd without dnsmasq, all packages PIE.
 
 | File | Purpose |
 |---|---|
-| `pins.env` | OpenWrt main `14d187f4a3` (head, 2026-12-15), packages `81fa527d6` and LuCI `cd08d9634` (master heads), qosmate / luci-app-qosmate `v1.10.0` |
+| `pins.env` | OpenWrt main `fd8b60429d` (head, 2026-12-17), packages `e25cf0dcc` and LuCI `00ed8fab6` (master heads), qosmate / luci-app-qosmate `v1.10.0` |
 | `patches/01-*` | **Linux 7.4-rc7 testing kernel for OpenWrt**: the Z240_Kernel7 `7.4_Rc_Releases` patch, unchanged (it applies cleanly to main head). `kernel-7.4` carries a zero hash; the workflow downloads the rc snapshot from git.kernel.org (GitHub tag archive as fallback), validates it and writes its sha256 |
 | `patches/02-*` | **MediaTek 7.4 port**: our 7.3 port (patches-7.3, files-7.3, `mt7622/config-7.3` with **HZ=1000**, eth/WED fixes `999-9916/9918/9920/9921/9923/9925`) moved to 7.4. Refreshed for 7.4: `210`/`211` mtk-cci devfreq and `752` mt7987 2.5G PHY (7.4's `devm_kzalloc_obj`). Dropped: `901-arm-add-cmdline-override` and `CONFIG_CMDLINE_OVERRIDE`, as on main (bootargs-override is a generic hack now) |
 | `patches/03-*` | **USB fix**: the MT7622 `audsys` power domain is still in 7.4-rc7; its HIF1 bus protection kills xhci-mtk when it is powered off at boot. Same patch as on 7.3 |
