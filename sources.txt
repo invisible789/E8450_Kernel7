@@ -1,0 +1,27 @@
+run 50048859779 device=linksys_e8450-ubi dry_run=false
+openwrt: fd8b60429dd515cbcf580a1b89774ba5bc5a3d8d 2026-11-15 ath79: add support for Ubiquiti UniFi AP LR v2
+patch: 01-openwrt-14d187f-linux-7.4-rc7.patch sha256 37d20fb35faafbcfa4608c6b8e251d5760c070706f7818cc854d97d9e71d26ca
+patch: 02-mediatek-mt7622-linux-7.4-rc7.patch sha256 a22c546fcd41bf1c125595b210d93be1de985aa72e4025adf2ff489750ad4566
+patch: 03-mediatek-mt7622-no-audsys-power-domain.patch sha256 242dfb1de4c416d74cbab7fe3509c6d20f7ce553ff570aced582cf032058bed3
+patch: 04-generic-7.4-mediatek-eth-pcs-wed.patch sha256 a4059544dad6449aa58402f03095e7bfaf4930340956ac8a928f1f4a425ebc23
+patch: 05-mac80211-repeated-addba-and-7.4-build.patch sha256 0e865627530e8545dcbe9c322c84b64d365b2dc86b046662d3f1840e35bffa13
+source commit: 4cc7c0b0d25d97472e19b09f5b900438ad7662e2 kernel-build.mk: no FAIL_ON_UNCONFIGURED for the 7.4-rc testing kernel
+VERSION = 7
+PATCHLEVEL = 4
+SUBLEVEL = 0
+EXTRAVERSION = -rc7
+kernel source: linux-7.4-rc7.tar.gz from https://git.kernel.org/torvalds/t/linux-7.4-rc7.tar.gz sha256 cd2dcf0b09e287d82d400897db820882f87e7a3b4824d8ea58513e0d41a0f0e4
+LINUX_VERSION-7.4 = -rc7
+LINUX_KERNEL_HASH-7.4-rc7 = cd2dcf0b09e287d82d400897db820882f87e7a3b4824d8ea58513e0d41a0f0e4
+feed luci: 00ed8fab65c7da9ed720dbdf524ddca5b6d310fe 2026-12-14
+feed packages: e25cf0dccfcb25656b72f7f4e69868ee5e84da3c 2026-12-14
+qosmate: 083ebd48c2ff4ab6905dfdaad3058bb35518275c 2026-12-13 Complete the uninstall steps and the frontend file list in the README
+luci-app-qosmate: 11d717d3c1c02a4098098db85f88e39cb91c4051 2026-12-13 Add ratelimits.js to the install one-liner (#40)
+luci-app-temp-status: 6d127817d92d758e35617620f9567a1336f5f8a5 2026-09-16 Merge pull request #29 from projectaccc/tr-translation
+qosmate packaging: pkgfiles/ (Makefile sha256 e950201d8238697c, luci 882da88795e5099b)
+stamped backend: 8:VERSION="1.10.0"
+stamped backend: 9:UPD_CHANNEL="release"
+stamped frontend: 10:const UI_VERSION = '1.10.0';
+stamped frontend: 11:const UI_UPD_CHANNEL = 'release';
+CONFIG_LINUX_7_4=y
+CONFIG_TESTING_KERNEL=y

@@ -1,0 +1,6 @@
+kernel-compile.log lines: 3259
+build.log lines: 162
+pre-check.log: ALL CHECKS PASSED (pre)
+cfg-check.log: ALL CHECKS PASSED (cfg)
+post-check.log: ALL CHECKS PASSED (post)
+run 50048859779 device=linksys_e8450-ubi openwrt_sha=fd8b60429dd515cbcf580a1b89774ba5bc5a3d8d dry_run=false job_status=success
