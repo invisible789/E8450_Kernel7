@@ -1,0 +1,24 @@
+[src] prepared kernel source (build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_mt7622/linux-7.4-rc7)
+  ok    kernel source is 7.4.0-rc7
+  ok    mt7622 SoC device tree include
+  ok    mt6380 PMIC device tree include
+  ok    uImage.FIT block driver (fitblk, UBI boot: root=/dev/fit0)
+  ok    mtk bad block management (mtk_bmt)
+  ok    mtk_eth_soc driver
+  ok    mtk_wed driver (WED)
+  ok    mt7530/mt7531 DSA driver
+  ok    spi-mtk-snfi driver (SPI NAND)
+  ok    mediatek PCIe (gen2) driver
+  ok    RT3200/E8450 reboot-hang fix: the 300 MHz OPP is not active in mt7622.dtsi (patch 722)
+  ok    MT7622 audsys power domain is NOT in mtk-scpsys.c (its HIF1 bus protect would gate the USB controller)
+  ok    xHCI host driver is the upstream 7.x one (dynamic DCBAA, ctx_array)
+  ok    L2 bridge offload is NOT in this kernel (router build, stock flow offload)
+  ok    MediaTek PCS/eth series 737 applied (phylink PCS list, mtk_eth_soc SerDes paths)
+  ok    phylink_destroy is the 7.4 one with the PCS detach (737-03/08 refreshed for 7.4)
+  ok    tag_mtk pads with __skb_put_padto and drops the frame on failure (705 as on main)
+  ok    mtk_wed double free fix (backport 738-v7.5: rx_buf_ring.desc cleared after free)
+  ok    MxL86211C uses gpy21x_config_init (upstream 7.4) and the entry before it was not changed by a fuzzy re-apply
+  ok    spi-nand: 1-byte bad block marker hack and mtk_bmt hooks present
+  ok    AN8855 DSA driver left out
+
+ALL CHECKS PASSED (src)

@@ -1,0 +1,5 @@
+kernel-smoke.log lines: 3259
+pre-check.log: ALL CHECKS PASSED (pre)
+src-check.log: ALL CHECKS PASSED (src)
+cfg-check.log: ALL CHECKS PASSED (cfg)
+run 50048854852 device=linksys_e8450-ubi openwrt_sha=fd8b60429dd515cbcf580a1b89774ba5bc5a3d8d dry_run=true job_status=success
